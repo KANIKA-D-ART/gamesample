@@ -6,6 +6,7 @@
   const hudSignals = document.getElementById("hud-signals");
   const hudStrengthFill = document.getElementById("hud-strength-fill");
   const hudBatteryFill = document.getElementById("hud-battery-fill");
+  const hudBatteryPct = document.getElementById("hud-battery-pct");
   const hudNoiseFill = document.getElementById("hud-noise-fill");
   const hudStatus = document.getElementById("hud-status");
 
@@ -997,16 +998,19 @@
     btnTune.classList.toggle("active", tuning);
     btnLight.classList.toggle("active", flashlightOn);
 
-    // Battery logic
+    // Capped flashlight battery: drains while ON, conserved (holds charge) when OFF
     if (flashlightOn) {
-      battery -= dt * 7.2;
+      const prevBat = battery;
+      battery -= dt * 4.5;
+      if (prevBat >= 25 && battery < 25) {
+        showStatus("BATTERY LOW — PRESS [F] TO CONSERVE", 2.8);
+      }
       if (battery <= 0) {
         battery = 0;
         flashlightOn = false;
         audio.playClick();
+        showStatus("BATTERY DEPLETED — FOLLOW THE PULSE", 3.4);
       }
-    } else {
-      battery = Math.min(100, battery + dt * 11.5);
     }
 
     // Radio tuning & static noise
@@ -1128,6 +1132,7 @@
     }
     hudBatteryFill.style.width = `${battery.toFixed(0)}%`;
     hudBatteryFill.style.backgroundColor = battery < 25 ? "#d94a38" : "#9ee0b0";
+    if (hudBatteryPct) hudBatteryPct.textContent = `${Math.ceil(battery)}%`;
     hudNoiseFill.style.width = `${noiseLevel.toFixed(0)}%`;
   }
 
