@@ -277,6 +277,23 @@
       osc.stop(t + 0.55);
     }
 
+    playDistressPulse(signalsLocked = 0) {
+      if (!this.initialized || this.muted) return;
+      const t = this.ctx.currentTime;
+      const baseFreq = 520 + signalsLocked * 55;
+      // Subtle repeating sonar blip (consistent rhythm players can follow)
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(baseFreq, t);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, t + 0.18);
+      gain.gain.setValueAtTime(0.055, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(gain).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.26);
+    }
+
     playHeartbeat(intensity) {
       if (!this.initialized || this.muted) return;
       const t = this.ctx.currentTime;
@@ -356,6 +373,11 @@
   let flashRed = 0;
   let time = 0;
 
+  // Repeating distress signal pulse (visual sonar rings + consistent audio blip)
+  const SIGNAL_PULSE_INTERVAL = 2.2;
+  let signalPulseTimer = 0.6;
+  const signalRings = [];
+
   const entity = {
     active: false,
     x: 0,
@@ -402,6 +424,8 @@
     screenShake = 0;
     flashRed = 0;
     bulbFlicker = 1;
+    signalPulseTimer = 0.6;
+    signalRings.length = 0;
 
     entity.active = false;
     entity.progress = 0;
@@ -582,6 +606,26 @@
     }
 
     audio.setStatic(tuning ? 0.55 + Math.random() * 0.25 : noiseLevel / 260);
+
+    // Repeating distress signal pulse radiating from the radio desk
+    signalPulseTimer -= dt;
+    if (signalPulseTimer <= 0) {
+      signalPulseTimer = tuning ? 0.9 : SIGNAL_PULSE_INTERVAL;
+      signalRings.push({
+        x: DESK.x - 38,
+        y: DESK.y,
+        r: 12,
+        maxR: tuning ? 260 : 560,
+        alpha: tuning ? 0.85 : 0.68
+      });
+      audio.playDistressPulse(signalsLocked);
+    }
+    for (let i = signalRings.length - 1; i >= 0; i--) {
+      const ring = signalRings[i];
+      ring.r += (tuning ? 240 : 210) * dt;
+      ring.alpha = Math.max(0, 1 - ring.r / ring.maxR) * (tuning ? 0.78 : 0.56);
+      if (ring.r >= ring.maxR) signalRings.splice(i, 1);
+    }
 
     // Entity AI
     if (!entity.active) {
@@ -1071,6 +1115,31 @@
     deskHint.addColorStop(1, "rgba(158, 224, 176, 0)");
     ctx.fillStyle = deskHint;
     ctx.fillRect(DESK.x - 130, DESK.y - 80, 260, 160);
+
+    // Essential clue: repeating distress signal sonar rings radiating from the radio desk
+    for (const ring of signalRings) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(158, 224, 176, ${ring.alpha})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Guide dot on player ring pointing back toward the distress signal when far away
+    const sdx = DESK.x - 38 - PLAYER.x;
+    const sdy = DESK.y - PLAYER.y;
+    const sdist = Math.hypot(sdx, sdy);
+    if (sdist > 140) {
+      const sa = Math.atan2(sdy, sdx);
+      const gx = PLAYER.x + Math.cos(sa) * (PLAYER.radius + 14);
+      const gy = PLAYER.y + Math.sin(sa) * (PLAYER.radius + 14);
+      ctx.fillStyle = `rgba(158, 224, 176, ${0.45 + radioPulse * 0.45})`;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Essential clue: faint doorway threshold highlights so exits stay legible in the dark
     ctx.fillStyle = "rgba(158, 224, 176, 0.14)";
