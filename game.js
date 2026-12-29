@@ -8,6 +8,7 @@
   const hudScore = document.getElementById("hud-score");
   const hudSignals = document.getElementById("hud-signals");
   const hudStrengthFill = document.getElementById("hud-strength-fill");
+  const hudStrengthText = document.getElementById("hud-strength-text");
   const hudBatteryFill = document.getElementById("hud-battery-fill");
   const hudBatteryPct = document.getElementById("hud-battery-pct");
   const hudNoiseFill = document.getElementById("hud-noise-fill");
@@ -655,6 +656,7 @@
     if (!target) return;
 
     audio.playClick();
+    interactionFlashes.push({ x: target.x, y: target.y, r: 8, alpha: 0.9 });
     if (target.kind === "signal-source") {
       const gained = awardLevelScore(currentLevel);
       if (currentLevel === 1) {
@@ -793,6 +795,7 @@
   const SIGNAL_PULSE_INTERVAL = 2.2;
   let signalPulseTimer = 0.6;
   const signalRings = [];
+  const interactionFlashes = []; // visual feedback ripples when interacting (no sound needed)
   let signalStrength = 100; // 0..100 based on proximity to the radio desk source
   const MAX_SIGNAL_DIST = 680;
   const MIN_SIGNAL_DIST = 75;
@@ -1146,6 +1149,14 @@
       if (ring.r >= ring.maxR) signalRings.splice(i, 1);
     }
 
+    // Update visual interaction feedback ripples
+    for (let i = interactionFlashes.length - 1; i >= 0; i--) {
+      const f = interactionFlashes[i];
+      f.r += 150 * dt;
+      f.alpha -= dt * 2.2;
+      if (f.alpha <= 0) interactionFlashes.splice(i, 1);
+    }
+
     // Entity AI
     if (!entity.active) {
       const spawnDrain = dt * (1 + (noiseLevel / 100) * 1.8 + signalsLocked * 0.25);
@@ -1208,6 +1219,11 @@
       hudStrengthFill.style.width = `${signalStrength.toFixed(0)}%`;
       hudStrengthFill.style.backgroundColor =
         signalStrength > 75 ? "#c8f7d2" : signalStrength > 35 ? "#9ee0b0" : "#4b7f5d";
+    }
+    if (hudStrengthText) {
+      const pct = Math.round(signalStrength);
+      const label = pct >= 80 ? "NEAR" : pct >= 45 ? "MED" : "WEAK";
+      hudStrengthText.textContent = `${pct}% ${label}`;
     }
     hudBatteryFill.style.width = `${battery.toFixed(0)}%`;
     hudBatteryFill.style.backgroundColor = battery < 25 ? "#d94a38" : "#9ee0b0";
@@ -1755,6 +1771,17 @@
       ctx.fillStyle = "#1f1a10";
       ctx.fillRect(341, 547, 8, 2);
       ctx.fillRect(341, 551, 6, 2);
+    }
+
+    // Visual interaction confirmation ripples (clear feedback without relying on sound)
+    for (const f of interactionFlashes) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(226, 184, 87, ${Math.max(0, f.alpha)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Short floating interaction prompt above the nearest usable object
