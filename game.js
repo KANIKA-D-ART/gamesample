@@ -921,6 +921,23 @@
     ctx.arc(W / 2, 358, 410, 0, Math.PI * 2);
     ctx.fill();
 
+    // Carve out a soft personal visibility aura around the player so they are always easy to see
+    const playerAura = ctx.createRadialGradient(
+      PLAYER.x,
+      PLAYER.y,
+      10,
+      PLAYER.x,
+      PLAYER.y,
+      130
+    );
+    playerAura.addColorStop(0, "rgba(255,255,255,0.82)");
+    playerAura.addColorStop(0.6, "rgba(255,255,255,0.28)");
+    playerAura.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = playerAura;
+    ctx.beginPath();
+    ctx.arc(PLAYER.x, PLAYER.y, 130, 0, Math.PI * 2);
+    ctx.fill();
+
     // Carve out dim glow around radio desk
     const deskGrad = ctx.createRadialGradient(
       DESK.x,
@@ -928,13 +945,13 @@
       15,
       DESK.x,
       DESK.y,
-      210
+      230
     );
-    deskGrad.addColorStop(0, "rgba(255,255,255,0.52)");
+    deskGrad.addColorStop(0, "rgba(255,255,255,0.68)");
     deskGrad.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = deskGrad;
     ctx.beginPath();
-    ctx.arc(DESK.x, DESK.y, 210, 0, Math.PI * 2);
+    ctx.arc(DESK.x, DESK.y, 230, 0, Math.PI * 2);
     ctx.fill();
 
     // Flashlight cone
@@ -1025,6 +1042,41 @@
       edgeGrad.addColorStop(1, `rgba(180, 24, 18, ${pulse * 0.48})`);
       ctx.fillStyle = edgeGrad;
       ctx.fillRect(0, 0, W, H);
+    }
+
+    // Crisp player silhouette accent & facing indicator drawn above darkness so player is always readable
+    const pAngle = Math.atan2(mouseY - PLAYER.y, mouseX - PLAYER.x);
+    ctx.save();
+    ctx.translate(PLAYER.x, PLAYER.y);
+    ctx.strokeStyle = "rgba(158, 224, 176, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, PLAYER.radius + 3, 0, Math.PI * 2);
+    ctx.stroke();
+    // Subtle directional nose tick
+    ctx.rotate(pAngle);
+    ctx.fillStyle = "rgba(158, 224, 176, 0.85)";
+    ctx.beginPath();
+    ctx.moveTo(PLAYER.radius + 7, 0);
+    ctx.lineTo(PLAYER.radius + 1, -3.5);
+    ctx.lineTo(PLAYER.radius + 1, 3.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Essential clue: subtle phosphor beacon on the radio desk oscilloscope
+    const radioPulse = 0.5 + 0.5 * Math.sin(time * (tuning ? 7 : 2.5));
+    const deskHint = ctx.createRadialGradient(DESK.x - 38, DESK.y, 6, DESK.x - 38, DESK.y, 85);
+    deskHint.addColorStop(0, `rgba(158, 224, 176, ${0.14 + radioPulse * 0.1})`);
+    deskHint.addColorStop(1, "rgba(158, 224, 176, 0)");
+    ctx.fillStyle = deskHint;
+    ctx.fillRect(DESK.x - 130, DESK.y - 80, 260, 160);
+
+    // Essential clue: faint doorway threshold highlights so exits stay legible in the dark
+    ctx.fillStyle = "rgba(158, 224, 176, 0.14)";
+    for (const d of DOORS) {
+      if (d.locked) continue;
+      ctx.fillRect(d.x + 8, d.y + 1, d.w - 16, 4);
     }
 
     // Red danger flash on jump scare
