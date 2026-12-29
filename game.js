@@ -21,16 +21,77 @@
   const W = canvas.width;
   const H = canvas.height;
 
-  // Player / camera origin (seated at the radio desk at the bottom center)
-  const PLAYER = { x: W / 2, y: H - 105 };
+  // Player / operator position (seated at the radio desk in the bottom-center Radio Room)
+  const PLAYER = { x: W / 2, y: H - 140 };
 
-  // Spawn points where "The Listener" can emerge in the basement
+  // Top-down basement floorplan bounds (fits fully on 1280x720 screen)
+  const MAP = { x: 80, y: 74, w: 1120, h: 572 };
+
+  // Connected rooms and corridors
+  const ROOMS = [
+    { id: "generator", label: "GENERATOR ROOM", x: 80, y: 74, w: 330, h: 220, floor: "#141819" },
+    { id: "stairwell", label: "STAIRWELL [LOCKED]", x: 410, y: 74, w: 460, h: 170, floor: "#121617" },
+    { id: "boiler", label: "BOILER ROOM", x: 870, y: 74, w: 330, h: 220, floor: "#171413" },
+    { id: "corridor", label: "CENTRAL CORRIDOR", x: 80, y: 294, w: 1120, h: 130, floor: "#191e20" },
+    { id: "storage", label: "STORAGE", x: 80, y: 424, w: 330, h: 222, floor: "#151716" },
+    { id: "radio", label: "RADIO ROOM", x: 410, y: 424, w: 460, h: 222, floor: "#131918" },
+    { id: "utility", label: "UTILITY / BREAKER", x: 870, y: 424, w: 330, h: 222, floor: "#15181a" }
+  ];
+
+  // Interior walls (with doorway gaps) as thick concrete segments
+  const WALL_T = 14;
+  const WALLS = [
+    // Outer perimeter
+    { x: 80, y: 74, w: 1120, h: WALL_T },
+    { x: 80, y: 632, w: 1120, h: WALL_T },
+    { x: 80, y: 74, w: WALL_T, h: 572 },
+    { x: 1186, y: 74, w: WALL_T, h: 572 },
+
+    // Vertical dividers in top section
+    { x: 403, y: 74, w: WALL_T, h: 220 },
+    { x: 863, y: 74, w: WALL_T, h: 220 },
+
+    // Stairwell bottom wall (doorway at x: 595..685)
+    { x: 403, y: 238, w: 192, h: WALL_T },
+    { x: 685, y: 238, w: 192, h: WALL_T },
+
+    // Top corridor wall (doorways into Generator x:205..285 and Boiler x:995..1075)
+    { x: 80, y: 287, w: 125, h: WALL_T },
+    { x: 285, y: 287, w: 132, h: WALL_T },
+    { x: 863, y: 287, w: 132, h: WALL_T },
+    { x: 1075, y: 287, w: 125, h: WALL_T },
+
+    // Bottom corridor wall (doorways into Storage x:205..285, Radio x:595..685, Utility x:995..1075)
+    { x: 80, y: 417, w: 125, h: WALL_T },
+    { x: 285, y: 417, w: 310, h: WALL_T },
+    { x: 685, y: 417, w: 310, h: WALL_T },
+    { x: 1075, y: 417, w: 125, h: WALL_T },
+
+    // Vertical dividers in bottom section
+    { x: 403, y: 417, w: WALL_T, h: 229 },
+    { x: 863, y: 417, w: WALL_T, h: 229 }
+  ];
+
+  // Doors (x, y, width, height, orientation, label/locked)
+  const DOORS = [
+    // Locked steel exit door at top of stairwell
+    { x: 595, y: 74, w: 90, h: 12, color: "#6d322b", locked: true },
+    // Interior hinged doors (slightly ajar visually)
+    { x: 205, y: 291, w: 80, h: 6, color: "#5c4c38", open: 0.45 },
+    { x: 595, y: 242, w: 90, h: 6, color: "#4d595c", open: -0.35 },
+    { x: 995, y: 291, w: 80, h: 6, color: "#5c4c38", open: 0.35 },
+    { x: 205, y: 421, w: 80, h: 6, color: "#5c4c38", open: -0.4 },
+    { x: 595, y: 421, w: 90, h: 6, color: "#506459", open: 0.65 },
+    { x: 995, y: 421, w: 80, h: 6, color: "#5c4c38", open: -0.3 }
+  ];
+
+  // Spawn points where "The Listener" can emerge inside connected rooms
   const SPAWNS = [
-    { name: "LEFT VENT", x: 145, y: 245 },
-    { name: "STAIRS", x: 640, y: 205 },
-    { name: "RIGHT HALL", x: 1135, y: 245 },
-    { name: "PIPE ALCOVE", x: 350, y: 265 },
-    { name: "BREAKER CORNER", x: 930, y: 265 }
+    { name: "GENERATOR ROOM", x: 245, y: 185 },
+    { name: "STAIRWELL", x: 640, y: 165 },
+    { name: "BOILER ROOM", x: 1035, y: 185 },
+    { name: "WEST CORRIDOR", x: 180, y: 358 },
+    { name: "EAST CORRIDOR", x: 1100, y: 358 }
   ];
 
   // --- Audio (Web Audio API procedural horror soundscape) ---
@@ -431,110 +492,152 @@
 
   // --- Rendering ---
   function drawBasement() {
-    // Back concrete wall
-    const wallGrad = ctx.createLinearGradient(0, 0, 0, 340);
-    wallGrad.addColorStop(0, "#121617");
-    wallGrad.addColorStop(1, "#1e2426");
-    ctx.fillStyle = wallGrad;
-    ctx.fillRect(0, 0, W, 340);
+    // Outer void background
+    ctx.fillStyle = "#050708";
+    ctx.fillRect(0, 0, W, H);
 
-    // Subtle concrete seams
-    ctx.strokeStyle = "rgba(0,0,0,0.45)";
+    // Draw room floors and subtle tile grid
+    for (const r of ROOMS) {
+      ctx.fillStyle = r.floor;
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+
+      // Floor tile grid
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.035)";
+      ctx.lineWidth = 1;
+      for (let gx = r.x; gx <= r.x + r.w; gx += 40) {
+        ctx.beginPath();
+        ctx.moveTo(gx, r.y);
+        ctx.lineTo(gx, r.y + r.h);
+        ctx.stroke();
+      }
+      for (let gy = r.y; gy <= r.y + r.h; gy += 40) {
+        ctx.beginPath();
+        ctx.moveTo(r.x, gy);
+        ctx.lineTo(r.x + r.w, gy);
+        ctx.stroke();
+      }
+
+      // Room stencil label
+      ctx.fillStyle = "rgba(180, 195, 188, 0.22)";
+      ctx.font = "11px Courier New, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(r.label, r.x + r.w / 2, r.y + 30);
+    }
+    ctx.textAlign = "left";
+
+    // --- Top-down room props ---
+    // Generator Room (top-left)
+    ctx.fillStyle = "#22292b";
+    ctx.fillRect(120, 125, 110, 62);
+    ctx.strokeStyle = "#3a4649";
     ctx.lineWidth = 2;
-    for (let x = 160; x < W; x += 160) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, 340);
-      ctx.stroke();
-    }
-    for (let y = 85; y < 340; y += 85) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
-      ctx.stroke();
-    }
+    ctx.strokeRect(120, 125, 110, 62);
+    ctx.fillStyle = "#364042";
+    ctx.fillRect(132, 137, 26, 38);
+    ctx.fillStyle = bulbFlicker > 0.5 ? "#e2b857" : "#4a3f22";
+    ctx.fillRect(204, 136, 10, 10);
 
-    // Floor with perspective
-    const floorGrad = ctx.createLinearGradient(0, 340, 0, H);
-    floorGrad.addColorStop(0, "#171c1e");
-    floorGrad.addColorStop(1, "#090b0c");
-    ctx.fillStyle = floorGrad;
-    ctx.fillRect(0, 340, W, H - 340);
-
-    ctx.strokeStyle = "rgba(0,0,0,0.35)";
-    ctx.lineWidth = 1.5;
-    for (let i = -4; i <= 4; i++) {
-      ctx.beginPath();
-      ctx.moveTo(W / 2 + i * 110, 340);
-      ctx.lineTo(W / 2 + i * 240, H);
-      ctx.stroke();
+    // Stairwell steps (top-center)
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = `rgba(48, 56, 60, ${0.42 + i * 0.06})`;
+      ctx.fillRect(585, 88 + i * 16, 110, 12);
     }
 
-    // Pipes along ceiling
-    ctx.fillStyle = "#262c2e";
-    ctx.fillRect(0, 48, W, 16);
-    ctx.fillStyle = "#181d1f";
-    ctx.fillRect(0, 62, W, 6);
-
-    // Water drips
-    ctx.fillStyle = "rgba(160, 200, 195, 0.45)";
-    for (const d of drips) {
-      ctx.fillRect(d.x, d.y, 2, 10);
-    }
-
-    // Left vent
-    ctx.fillStyle = "#0a0c0d";
-    ctx.fillRect(90, 160, 110, 120);
-    ctx.strokeStyle = "#313a3d";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(90, 160, 110, 120);
-    for (let y = 178; y < 275; y += 16) {
-      ctx.beginPath();
-      ctx.moveTo(96, y);
-      ctx.lineTo(194, y);
-      ctx.stroke();
-    }
-
-    // Center basement doorway / stairs
-    ctx.fillStyle = "#0b0e0f";
-    ctx.fillRect(545, 110, 190, 230);
-    ctx.strokeStyle = "#2d3538";
-    ctx.lineWidth = 6;
-    ctx.strokeRect(545, 110, 190, 230);
-    // Faint stairs
-    for (let s = 0; s < 5; s++) {
-      ctx.fillStyle = `rgba(38, 46, 48, ${0.45 - s * 0.06})`;
-      ctx.fillRect(558 + s * 6, 300 - s * 28, 164 - s * 12, 16);
-    }
-
-    // Right hallway recess
-    ctx.fillStyle = "#0a0d0e";
-    ctx.fillRect(1080, 130, 120, 210);
-    ctx.strokeStyle = "#2c3437";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(1080, 130, 120, 210);
-
-    // Breaker box on right-center wall
-    ctx.fillStyle = "#242a2c";
-    ctx.fillRect(890, 175, 76, 105);
-    ctx.strokeStyle = "#394346";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(890, 175, 76, 105);
-    ctx.fillStyle = bulbFlicker > 0.5 ? "#d94a38" : "#401814";
-    ctx.fillRect(922, 192, 10, 6);
-
-    // Overhead hanging bulb
-    ctx.strokeStyle = "#1b2021";
-    ctx.lineWidth = 3;
+    // Boiler Room (top-right)
+    ctx.fillStyle = "#262220";
     ctx.beginPath();
-    ctx.moveTo(W / 2, 0);
-    ctx.lineTo(W / 2, 74);
+    ctx.arc(975, 155, 36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#4a3b34";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#262220";
+    ctx.beginPath();
+    ctx.arc(1070, 155, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Boiler pipe into corridor wall
+    ctx.strokeStyle = "#3f3834";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(975, 191);
+    ctx.lineTo(975, 230);
+    ctx.lineTo(1120, 230);
     ctx.stroke();
 
-    ctx.fillStyle = `rgba(255, 225, 165, ${0.25 + bulbFlicker * 0.7})`;
+    // Storage Room crates (bottom-left)
+    const crates = [
+      { x: 112, y: 470, w: 56, h: 48 },
+      { x: 176, y: 474, w: 46, h: 42 },
+      { x: 116, y: 540, w: 72, h: 52 },
+      { x: 318, y: 515, w: 58, h: 80 }
+    ];
+    for (const c of crates) {
+      ctx.fillStyle = "#2b251f";
+      ctx.fillRect(c.x, c.y, c.w, c.h);
+      ctx.strokeStyle = "#473c32";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(c.x, c.y, c.w, c.h);
+    }
+
+    // Utility / Breaker Room (bottom-right)
+    ctx.fillStyle = "#202629";
+    ctx.fillRect(1090, 480, 68, 110);
+    ctx.strokeStyle = "#3c484c";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1090, 480, 68, 110);
+    ctx.fillStyle = bulbFlicker > 0.5 ? "#d94a38" : "#401814";
+    ctx.fillRect(1118, 496, 12, 8);
+    // Worktable
+    ctx.fillStyle = "#242829";
+    ctx.fillRect(905, 540, 115, 54);
+    ctx.strokeStyle = "#394143";
+    ctx.strokeRect(905, 540, 115, 54);
+
+    // Subtle corridor center guide line
+    ctx.strokeStyle = "rgba(158, 224, 176, 0.08)";
+    ctx.setLineDash([12, 14]);
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(W / 2, 82, 8, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(110, 359);
+    ctx.lineTo(1170, 359);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Draw concrete walls
+    for (const w of WALLS) {
+      ctx.fillStyle = "#283032";
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = "#101415";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+    }
+
+    // Draw doors
+    for (const d of DOORS) {
+      ctx.save();
+      if (d.locked) {
+        ctx.fillStyle = d.color;
+        ctx.fillRect(d.x, d.y, d.w, d.h);
+        ctx.strokeStyle = "#b55a4c";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(d.x, d.y, d.w, d.h);
+      } else {
+        ctx.translate(d.x, d.y + d.h / 2);
+        ctx.rotate(d.open || 0);
+        ctx.fillStyle = d.color;
+        ctx.fillRect(0, -d.h / 2, d.w, d.h);
+      }
+      ctx.restore();
+    }
+
+    // Subtle water drips in corridor
+    ctx.fillStyle = "rgba(160, 200, 195, 0.35)";
+    for (const d of drips) {
+      ctx.beginPath();
+      ctx.arc(d.x, 315 + ((d.y * 0.15) % 90), 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   function drawEntity() {
@@ -582,93 +685,83 @@
   }
 
   function drawRadioDesk() {
-    // Desk surface
-    ctx.fillStyle = "#161918";
-    ctx.fillRect(W / 2 - 260, H - 125, 520, 125);
-    ctx.fillStyle = "#262c2b";
-    ctx.fillRect(W / 2 - 260, H - 125, 520, 10);
-
-    // Radio transceiver box
-    const rx = W / 2 - 150;
-    const ry = H - 160;
-    ctx.fillStyle = "#1d2221";
-    ctx.fillRect(rx, ry, 300, 95);
-    ctx.strokeStyle = "#3a4542";
+    // Top-down radio desk inside the Radio Room
+    const dx = W / 2 - 110;
+    const dy = H - 148;
+    ctx.fillStyle = "#1b2120";
+    ctx.fillRect(dx, dy, 220, 56);
+    ctx.strokeStyle = "#374240";
     ctx.lineWidth = 2;
-    ctx.strokeRect(rx, ry, 300, 95);
+    ctx.strokeRect(dx, dy, 220, 56);
 
-    // Oscilloscope / tuning screen
-    const sx = rx + 20;
-    const sy = ry + 18;
-    const sw = 180;
-    const sh = 56;
+    // Small glowing oscilloscope on the desk
+    const sx = dx + 16;
+    const sy = dy + 11;
+    const sw = 112;
+    const sh = 34;
     ctx.fillStyle = "#08120c";
     ctx.fillRect(sx, sy, sw, sh);
 
-    // Signal wave
     ctx.strokeStyle = tuning ? "#9ee0b0" : "#3a6e4c";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     for (let i = 0; i <= sw; i += 4) {
-      const amp = tuning ? 16 + (signalProgress / 100) * 6 : 4;
-      const freq = tuning ? 0.14 : 0.06;
+      const amp = tuning ? 10 + (signalProgress / 100) * 4 : 3;
+      const freq = tuning ? 0.16 : 0.08;
       const y =
         sy +
         sh / 2 +
         Math.sin(i * freq + time * 14) * amp +
-        (Math.random() - 0.5) * (tuning ? 6 : 2);
+        (Math.random() - 0.5) * (tuning ? 4 : 1.5);
       if (i === 0) ctx.moveTo(sx + i, y);
       else ctx.lineTo(sx + i, y);
     }
     ctx.stroke();
 
-    // Signal progress bar under screen
+    // Signal progress bar
     ctx.fillStyle = "#102016";
-    ctx.fillRect(sx, sy + sh + 6, sw, 6);
+    ctx.fillRect(sx, sy + sh + 3, sw, 4);
     ctx.fillStyle = "#9ee0b0";
-    ctx.fillRect(sx, sy + sh + 6, (sw * signalProgress) / 100, 6);
+    ctx.fillRect(sx, sy + sh + 3, (sw * signalProgress) / 100, 4);
 
-    // Tuning indicator LEDs
+    // Indicator LEDs
     for (let i = 0; i < SIGNALS_TARGET; i++) {
-      const lx = rx + 226 + i * 22;
-      const ly = ry + 32;
       ctx.fillStyle = i < signalsLocked ? "#9ee0b0" : "#2b3330";
       ctx.beginPath();
-      ctx.arc(lx, ly, 6, 0, Math.PI * 2);
+      ctx.arc(dx + 148 + i * 20, dy + 22, 5, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Dial knob
-    ctx.fillStyle = "#323b39";
+    // Operator top-down marker (shoulders + head) facing the mouse
+    const angle = Math.atan2(mouseY - PLAYER.y, mouseX - PLAYER.x);
+    ctx.save();
+    ctx.translate(PLAYER.x, PLAYER.y + 38);
+    ctx.rotate(angle + Math.PI / 2);
+    ctx.fillStyle = "#2b3634";
     ctx.beginPath();
-    ctx.arc(rx + 248, ry + 66, 14, 0, Math.PI * 2);
+    ctx.ellipse(0, 4, 18, 9, 0, 0, Math.PI * 2);
     ctx.fill();
-    const knobAngle = tuning ? time * 5 : 0.8;
-    ctx.strokeStyle = "#d8dcd6";
-    ctx.lineWidth = 2;
+    ctx.fillStyle = "#4d5956";
     ctx.beginPath();
-    ctx.moveTo(rx + 248, ry + 66);
-    ctx.lineTo(
-      rx + 248 + Math.cos(knobAngle) * 11,
-      ry + 66 + Math.sin(knobAngle) * 11
-    );
-    ctx.stroke();
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawLighting() {
-    // Soft darkness layer
+    // Soft darkness layer (lighter than before so the full floorplan reads clearly)
     ctx.save();
-    ctx.fillStyle = `rgba(2, 4, 5, ${0.84 - bulbFlicker * 0.14})`;
+    ctx.fillStyle = `rgba(2, 4, 5, ${0.72 - bulbFlicker * 0.14})`;
     ctx.fillRect(0, 0, W, H);
 
-    // Carve out dim ambient around overhead bulb
+    // Carve out dim ambient around overhead corridor bulb
     ctx.globalCompositeOperation = "destination-out";
-    const bulbGrad = ctx.createRadialGradient(W / 2, 120, 10, W / 2, 180, 360);
-    bulbGrad.addColorStop(0, `rgba(255,255,255,${0.32 * bulbFlicker})`);
+    const bulbGrad = ctx.createRadialGradient(W / 2, 358, 20, W / 2, 358, 420);
+    bulbGrad.addColorStop(0, `rgba(255,255,255,${0.38 * bulbFlicker})`);
     bulbGrad.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = bulbGrad;
     ctx.beginPath();
-    ctx.arc(W / 2, 180, 360, 0, Math.PI * 2);
+    ctx.arc(W / 2, 358, 420, 0, Math.PI * 2);
     ctx.fill();
 
     // Carve out dim glow around radio desk
