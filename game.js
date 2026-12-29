@@ -37,6 +37,13 @@
   // Fixed radio desk position inside the Radio Room
   const DESK = { x: W / 2, y: H - 120 };
 
+  // Distress signal source hidden inside the basement (player tracks & interacts to win)
+  const SIGNAL_SOURCE = {
+    x: 1070,
+    y: 155,
+    room: "BOILER ROOM"
+  };
+
   // Top-down basement floorplan bounds (fits fully on 1280x720 screen)
   const MAP = { x: 80, y: 74, w: 1120, h: 572 };
 
@@ -420,6 +427,20 @@
       }
     }
 
+    // Check distress signal source objective
+    {
+      const dist = Math.hypot(PLAYER.x - SIGNAL_SOURCE.x, PLAYER.y - SIGNAL_SOURCE.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = {
+          kind: "signal-source",
+          x: SIGNAL_SOURCE.x,
+          y: SIGNAL_SOURCE.y,
+          prompt: "[E] INTERACT"
+        };
+      }
+    }
+
     // Check notes, switches & machinery
     for (const obj of INTERACTABLES) {
       const dist = Math.hypot(PLAYER.x - obj.x, PLAYER.y - obj.y);
@@ -444,7 +465,10 @@
     if (!target) return;
 
     audio.playClick();
-    if (target.kind === "door") {
+    if (target.kind === "signal-source") {
+      endGame(true);
+      return;
+    } else if (target.kind === "door") {
       const d = target.door;
       if (d.locked) {
         showStatus(`LOCKED — ${SIGNALS_TARGET - signalsLocked} SIGNAL(S) REMAIN`);
@@ -750,9 +774,9 @@
 
     audio.setStatic(tuning ? 0.55 + Math.random() * 0.25 : noiseLevel / 260);
 
-    // Compute live signal strength from player proximity to the radio desk source
-    const sigSrcX = DESK.x - 38;
-    const sigSrcY = DESK.y;
+    // Compute live signal strength from player proximity to the hidden distress signal source
+    const sigSrcX = SIGNAL_SOURCE.x;
+    const sigSrcY = SIGNAL_SOURCE.y;
     const sigDist = Math.hypot(PLAYER.x - sigSrcX, PLAYER.y - sigSrcY);
     const strength01 = Math.max(
       0,
@@ -1289,11 +1313,11 @@
       ctx.restore();
     }
 
-    // Guide dot on player ring pointing back toward the distress signal when far away
-    const sdx = DESK.x - 38 - PLAYER.x;
-    const sdy = DESK.y - PLAYER.y;
+    // Guide dot on player ring pointing directly toward the hidden distress signal source
+    const sdx = SIGNAL_SOURCE.x - PLAYER.x;
+    const sdy = SIGNAL_SOURCE.y - PLAYER.y;
     const sdist = Math.hypot(sdx, sdy);
-    if (sdist > 140) {
+    if (sdist > 85) {
       const sa = Math.atan2(sdy, sdx);
       const gx = PLAYER.x + Math.cos(sa) * (PLAYER.radius + 14);
       const gy = PLAYER.y + Math.sin(sa) * (PLAYER.radius + 14);
@@ -1302,6 +1326,27 @@
       ctx.arc(gx, gy, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Draw the Distress Signal Source beacon inside the basement (glowing transmitter)
+    ctx.save();
+    ctx.translate(SIGNAL_SOURCE.x, SIGNAL_SOURCE.y);
+    const srcGlow = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+    srcGlow.addColorStop(0, `rgba(158, 224, 176, ${0.65 + radioPulse * 0.35})`);
+    srcGlow.addColorStop(1, "rgba(158, 224, 176, 0)");
+    ctx.fillStyle = srcGlow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#0e1a13";
+    ctx.fillRect(-10, -10, 20, 20);
+    ctx.strokeStyle = "#9ee0b0";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-10, -10, 20, 20);
+    ctx.fillStyle = radioPulse > 0.5 ? "#c8f7d2" : "#4b7f5d";
+    ctx.beginPath();
+    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     // Essential clue: faint doorway threshold highlights so exits stay legible in the dark
     ctx.fillStyle = "rgba(158, 224, 176, 0.14)";
