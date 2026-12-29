@@ -21,8 +21,20 @@
   const W = canvas.width;
   const H = canvas.height;
 
-  // Player / operator position (seated at the radio desk in the bottom-center Radio Room)
-  const PLAYER = { x: W / 2, y: H - 140 };
+  // Player / operator position (starts in the Radio Room in front of the desk)
+  const PLAYER = {
+    x: W / 2,
+    y: H - 170,
+    vx: 0,
+    vy: 0,
+    radius: 13,
+    maxSpeed: 235,
+    accel: 1850,
+    friction: 1500
+  };
+
+  // Fixed radio desk position inside the Radio Room
+  const DESK = { x: W / 2, y: H - 120 };
 
   // Top-down basement floorplan bounds (fits fully on 1280x720 screen)
   const MAP = { x: 80, y: 74, w: 1120, h: 572 };
@@ -254,6 +266,7 @@
   let tuning = false;
   let keyTune = false;
   let btnTuneDown = false;
+  const moveKeys = new Set();
 
   let battery = 100;
   let signalsLocked = 0;
@@ -286,6 +299,11 @@
 
   function resetGame() {
     state = "playing";
+    PLAYER.x = W / 2;
+    PLAYER.y = H - 170;
+    PLAYER.vx = 0;
+    PLAYER.vy = 0;
+    moveKeys.clear();
     flashlightOn = true;
     tuning = false;
     keyTune = false;
@@ -391,6 +409,47 @@
 
     if (state !== "playing") return;
 
+    // --- Smooth WASD / Arrow Key Movement with Wall Collision ---
+    let inputX = 0;
+    let inputY = 0;
+    if (moveKeys.has("w") || moveKeys.has("arrowup")) inputY -= 1;
+    if (moveKeys.has("s") || moveKeys.has("arrowdown")) inputY += 1;
+    if (moveKeys.has("a") || moveKeys.has("arrowleft")) inputX -= 1;
+    if (moveKeys.has("d") || moveKeys.has("arrowright")) inputX += 1;
+
+    if (inputX !== 0 || inputY !== 0) {
+      const len = Math.hypot(inputX, inputY);
+      inputX /= len;
+      inputY /= len;
+      PLAYER.vx += inputX * PLAYER.accel * dt;
+      PLAYER.vy += inputY * PLAYER.accel * dt;
+      const spd = Math.hypot(PLAYER.vx, PLAYER.vy);
+      if (spd > PLAYER.maxSpeed) {
+        PLAYER.vx = (PLAYER.vx / spd) * PLAYER.maxSpeed;
+        PLAYER.vy = (PLAYER.vy / spd) * PLAYER.maxSpeed;
+      }
+    } else {
+      const spd = Math.hypot(PLAYER.vx, PLAYER.vy);
+      if (spd > 0) {
+        const drop = PLAYER.friction * dt;
+        const nextSpd = Math.max(0, spd - drop);
+        PLAYER.vx = (PLAYER.vx / spd) * nextSpd;
+        PLAYER.vy = (PLAYER.vy / spd) * nextSpd;
+      }
+    }
+
+    // Move along X then resolve wall collisions
+    PLAYER.x += PLAYER.vx * dt;
+    resolvePlayerCollisions("x");
+
+    // Move along Y then resolve wall collisions
+    PLAYER.y += PLAYER.vy * dt;
+    resolvePlayerCollisions("y");
+
+    // Clamp to outer basement bounds as a safety net
+    PLAYER.x = Math.max(MAP.x + WALL_T + PLAYER.radius, Math.min(MAP.x + MAP.w - WALL_T - PLAYER.radius, PLAYER.x));
+    PLAYER.y = Math.max(MAP.y + WALL_T + PLAYER.radius, Math.min(MAP.y + MAP.h - WALL_T - PLAYER.radius, PLAYER.y));
+
     tuning = keyTune || btnTuneDown;
     btnTune.classList.toggle("active", tuning);
     btnLight.classList.toggle("active", flashlightOn);
@@ -438,10 +497,10 @@
         spawnEntity();
       }
     } else {
-      // Move entity visually closer from spawn point toward desk
+      // Move entity visually closer from spawn point toward the player
       const sp = SPAWNS[entity.spawnIndex];
-      entity.x = sp.x + (PLAYER.x - sp.x) * (entity.progress * 0.72);
-      entity.y = sp.y + (PLAYER.y - 60 - sp.y) * (entity.progress * 0.72);
+      entity.x = sp.x + (PLAYER.x - sp.x) * (entity.progress * 0.85);
+      entity.y = sp.y + (PLAYER.y - sp.y) * (entity.progress * 0.85);
 
       const lit = isPointInFlashlight(entity.x, entity.y);
       if (lit) {
@@ -481,6 +540,28 @@
     }
 
     updateHud();
+  }
+
+  function resolvePlayerCollisions(axis) {
+    const r = PLAYER.radius;
+    for (const w of WALLS) {
+      if (
+        PLAYER.x + r > w.x &&
+        PLAYER.x - r < w.x + w.w &&
+        PLAYER.y + r > w.y &&
+        PLAYER.y - r < w.y + w.h
+      ) {
+        if (axis === "x") {
+          if (PLAYER.vx > 0) PLAYER.x = w.x - r;
+          else if (PLAYER.vx < 0) PLAYER.x = w.x + w.w + r;
+          PLAYER.vx = 0;
+        } else {
+          if (PLAYER.vy > 0) PLAYER.y = w.y - r;
+          else if (PLAYER.vy < 0) PLAYER.y = w.y + w.h + r;
+          PLAYER.vy = 0;
+        }
+      }
+    }
   }
 
   function updateHud() {
@@ -685,9 +766,9 @@
   }
 
   function drawRadioDesk() {
-    // Top-down radio desk inside the Radio Room
-    const dx = W / 2 - 110;
-    const dy = H - 148;
+    // Fixed top-down radio desk inside the Radio Room
+    const dx = DESK.x - 110;
+    const dy = DESK.y - 28;
     ctx.fillStyle = "#1b2120";
     ctx.fillRect(dx, dy, 220, 56);
     ctx.strokeStyle = "#374240";
@@ -732,16 +813,16 @@
       ctx.fill();
     }
 
-    // Operator top-down marker (shoulders + head) facing the mouse
+    // Movable operator top-down marker (shoulders + head) facing the mouse
     const angle = Math.atan2(mouseY - PLAYER.y, mouseX - PLAYER.x);
     ctx.save();
-    ctx.translate(PLAYER.x, PLAYER.y + 38);
+    ctx.translate(PLAYER.x, PLAYER.y);
     ctx.rotate(angle + Math.PI / 2);
     ctx.fillStyle = "#2b3634";
     ctx.beginPath();
-    ctx.ellipse(0, 4, 18, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 3, 17, 9, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#4d5956";
+    ctx.fillStyle = "#596a65";
     ctx.beginPath();
     ctx.arc(0, 0, 9, 0, Math.PI * 2);
     ctx.fill();
@@ -877,7 +958,19 @@
 
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
-    if (k === "e") {
+    if (
+      k === "w" ||
+      k === "a" ||
+      k === "s" ||
+      k === "d" ||
+      k === "arrowup" ||
+      k === "arrowdown" ||
+      k === "arrowleft" ||
+      k === "arrowright"
+    ) {
+      e.preventDefault();
+      moveKeys.add(k);
+    } else if (k === "e") {
       keyTune = true;
     } else if (k === "f" || e.code === "Space") {
       e.preventDefault();
@@ -886,9 +979,26 @@
   });
 
   window.addEventListener("keyup", (e) => {
-    if (e.key.toLowerCase() === "e") {
+    const k = e.key.toLowerCase();
+    if (
+      k === "w" ||
+      k === "a" ||
+      k === "s" ||
+      k === "d" ||
+      k === "arrowup" ||
+      k === "arrowdown" ||
+      k === "arrowleft" ||
+      k === "arrowright"
+    ) {
+      moveKeys.delete(k);
+    } else if (k === "e") {
       keyTune = false;
     }
+  });
+
+  window.addEventListener("blur", () => {
+    moveKeys.clear();
+    keyTune = false;
   });
 
   btnTune.addEventListener("pointerdown", () => {
