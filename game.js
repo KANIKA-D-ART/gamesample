@@ -3,6 +3,9 @@
   const ctx = canvas.getContext("2d");
 
   const hud = document.getElementById("hud");
+  const hudLevel = document.getElementById("hud-level");
+  const hudTime = document.getElementById("hud-time");
+  const hudScore = document.getElementById("hud-score");
   const hudSignals = document.getElementById("hud-signals");
   const hudStrengthFill = document.getElementById("hud-strength-fill");
   const hudBatteryFill = document.getElementById("hud-battery-fill");
@@ -652,9 +655,12 @@
 
     audio.playClick();
     if (target.kind === "signal-source") {
+      const gained = awardLevelScore(currentLevel);
       if (currentLevel === 1) {
         startLevel(2);
+        showStatus(`LEVEL 1 CLEAR +${gained.total} PTS (BATTERY BONUS +${gained.batteryBonus})`, 4.0);
       } else {
+        signalsLocked = SIGNALS_TARGET;
         tutorial.step = 3;
         updateTutorialHud();
         endGame(true);
@@ -753,9 +759,29 @@
 
   let battery = 100;
   let signalsLocked = 0;
-  const SIGNALS_TARGET = 3;
+  const SIGNALS_TARGET = 2;
   let signalProgress = 0; // 0..100
   let noiseLevel = 0; // 0..100
+  let elapsedTime = 0;
+  let levelStartTime = 0;
+  let score = 0;
+
+  function formatTime(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+  }
+
+  function awardLevelScore(level) {
+    const lvlTime = Math.max(1, elapsedTime - levelStartTime);
+    const base = level === 1 ? 250 : 500;
+    const speedBonus = Math.max(0, Math.round((level === 1 ? 180 : 300) - lvlTime * 2));
+    const batteryBonus = Math.round(battery * (level === 1 ? 3 : 5));
+    const total = base + speedBonus + batteryBonus;
+    score += total;
+    return { base, speedBonus, batteryBonus, total };
+  }
 
   let bulbFlicker = 1;
   let screenShake = 0;
@@ -800,6 +826,7 @@
 
   function startLevel(level) {
     currentLevel = level;
+    levelStartTime = elapsedTime;
     applyLevelLayout(level);
     PLAYER.x = W / 2;
     PLAYER.y = H - 170;
@@ -847,6 +874,9 @@
     screenShake = 0;
     flashRed = 0;
     bulbFlicker = 1;
+    elapsedTime = 0;
+    levelStartTime = 0;
+    score = 0;
 
     hud.classList.remove("hidden");
     controls.classList.remove("hidden");
@@ -861,7 +891,7 @@
       audio.playPing();
       overlayTitle.textContent = "SIGNAL RECEIVED";
       overlaySubtitle.innerHTML =
-        "The broadcast broke through. Upstairs, the steel door unlocks.";
+        `Final Score: <strong>${score}</strong> &middot; Time: <strong>${formatTime(elapsedTime)}</strong> &middot; Battery Left: <strong>${Math.ceil(battery)}%</strong>`;
       btnStart.textContent = "PLAY AGAIN";
     } else {
       audio.playScream();
@@ -869,7 +899,7 @@
       screenShake = 22;
       overlayTitle.textContent = "SIGNAL LOST";
       overlaySubtitle.innerHTML =
-        "It followed the static into the dark. Keep the beam on it next time.";
+        `Score: <strong>${score}</strong> &middot; Time: <strong>${formatTime(elapsedTime)}</strong> &middot; Keep the beam on it next time.`;
       btnStart.textContent = "TRY AGAIN";
     }
     hud.classList.add("hidden");
@@ -944,6 +974,8 @@
     }
 
     if (state !== "playing") return;
+
+    elapsedTime += dt;
 
     if (statusMessageTimer > 0) {
       statusMessageTimer -= dt;
@@ -1134,6 +1166,9 @@
   }
 
   function updateHud() {
+    if (hudLevel) hudLevel.textContent = `${currentLevel} / 2`;
+    if (hudTime) hudTime.textContent = formatTime(elapsedTime);
+    if (hudScore) hudScore.textContent = `${score}`;
     hudSignals.textContent = `${signalsLocked} / ${SIGNALS_TARGET}`;
     if (hudStrengthFill) {
       hudStrengthFill.style.width = `${signalStrength.toFixed(0)}%`;
