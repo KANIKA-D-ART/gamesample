@@ -47,6 +47,13 @@
   const LEVEL1_DOORS = [...DOORS];
   const LEVEL1_SPAWNS = [...SPAWNS];
 
+  // Level 2 environmental switches state
+  const L2_STATE = {
+    lightsOn: false,
+    pumpOn: false,
+    coreDoorUnlocked: true
+  };
+
   // Level 2 floorplan: Sub-Level B (9 connected rooms, winding route, additional rooms)
   const LEVEL2_ROOMS = [
     { id: "archive", label: "ARCHIVE", x: 80, y: 74, w: 340, h: 175, floor: "#14161a" },
@@ -113,6 +120,16 @@
     WALLS.splice(0, WALLS.length, ...(level === 1 ? LEVEL1_WALLS : LEVEL2_WALLS));
     DOORS.splice(0, DOORS.length, ...(level === 1 ? LEVEL1_DOORS : LEVEL2_DOORS));
     SPAWNS.splice(0, SPAWNS.length, ...(level === 1 ? LEVEL1_SPAWNS : LEVEL2_SPAWNS));
+    INTERACTABLES.splice(
+      0,
+      INTERACTABLES.length,
+      ...(level === 1 ? LEVEL1_INTERACTABLES : LEVEL2_INTERACTABLES)
+    );
+    if (level === 2) {
+      L2_STATE.lightsOn = false;
+      L2_STATE.pumpOn = false;
+      L2_STATE.coreDoorUnlocked = true;
+    }
   }
 
   // Current level (1 = guided tutorial, 2 = Sub-Level B)
@@ -456,7 +473,7 @@
   const audio = new AudioEngine();
 
   // Interactable props & machinery across connected rooms
-  const INTERACTABLES = [
+  const LEVEL1_INTERACTABLES = [
     {
       id: "breaker-switch",
       kind: "switch",
@@ -490,6 +507,36 @@
       active: false
     }
   ];
+
+  // Level 2 environmental switches (lights, doors, machinery) with visible effects
+  const LEVEL2_INTERACTABLES = [
+    {
+      id: "l2-light-switch",
+      kind: "l2-lights",
+      x: 165,
+      y: 155,
+      prompt: "[E] LIGHTS",
+      active: false
+    },
+    {
+      id: "l2-door-switch",
+      kind: "l2-door",
+      x: 245,
+      y: 535,
+      prompt: "[E] DOOR LOCK",
+      active: true
+    },
+    {
+      id: "l2-pump-switch",
+      kind: "l2-pump",
+      x: 1030,
+      y: 155,
+      prompt: "[E] PUMP",
+      active: false
+    }
+  ];
+
+  const INTERACTABLES = [...LEVEL1_INTERACTABLES];
 
   const INTERACT_RADIUS = 72;
   let nearbyInteractable = null;
@@ -629,6 +676,36 @@
         d.open = d.savedOpen || 0.45;
         showStatus("DOOR OPENED", 2.0);
       }
+    } else if (target.kind === "l2-lights") {
+      L2_STATE.lightsOn = !L2_STATE.lightsOn;
+      target.obj.active = L2_STATE.lightsOn;
+      bulbFlicker = L2_STATE.lightsOn ? 1.35 : 0.4;
+      audio.playPing();
+      showStatus(
+        L2_STATE.lightsOn ? "LIGHTS ON — SUB-LEVEL ILLUMINATED" : "LIGHTS OFF — DARKNESS RETURNED",
+        3.0
+      );
+    } else if (target.kind === "l2-door") {
+      L2_STATE.coreDoorUnlocked = !L2_STATE.coreDoorUnlocked;
+      target.obj.active = L2_STATE.coreDoorUnlocked;
+      const coreDoor = DOORS[DOORS.length - 1];
+      if (coreDoor) {
+        coreDoor.closed = !L2_STATE.coreDoorUnlocked;
+        coreDoor.open = L2_STATE.coreDoorUnlocked ? -0.5 : 0;
+      }
+      audio.playPing();
+      showStatus(
+        L2_STATE.coreDoorUnlocked ? "BACKUP CORE DOOR: OPEN" : "BACKUP CORE DOOR: SEALED",
+        3.0
+      );
+    } else if (target.kind === "l2-pump") {
+      L2_STATE.pumpOn = !L2_STATE.pumpOn;
+      target.obj.active = L2_STATE.pumpOn;
+      audio.playPing();
+      showStatus(
+        L2_STATE.pumpOn ? "DRAIN PUMP: RUNNING — STATIC REDUCED" : "DRAIN PUMP: STOPPED",
+        3.0
+      );
     } else if (target.kind === "switch") {
       target.obj.active = !target.obj.active;
       bulbFlicker = target.obj.active ? 1.25 : 0.45;
@@ -1317,9 +1394,10 @@
   }
 
   function drawLighting() {
-    // Deeper moody darkness layer
+    // Deeper moody darkness layer (visibly brightened when Level 2 light switch is ON)
     ctx.save();
-    ctx.fillStyle = `rgba(3, 5, 7, ${0.8 - bulbFlicker * 0.14})`;
+    const darknessBase = currentLevel === 2 && L2_STATE.lightsOn ? 0.42 : 0.8;
+    ctx.fillStyle = `rgba(3, 5, 7, ${Math.max(0.18, darknessBase - bulbFlicker * 0.14)})`;
     ctx.fillRect(0, 0, W, H);
 
     // Carve out dim ambient around overhead corridor bulb
@@ -1548,12 +1626,52 @@
       ctx.fillRect(d.x + 8, d.y + 1, d.w - 16, 4);
     }
 
-    // Small glowing marker on the Storage room note so players notice it
-    ctx.fillStyle = "rgba(226, 184, 87, 0.72)";
-    ctx.fillRect(339, 544, 12, 14);
-    ctx.fillStyle = "#1f1a10";
-    ctx.fillRect(341, 547, 8, 2);
-    ctx.fillRect(341, 551, 6, 2);
+    // Level 2 environmental switches (visible housing, lever, and glowing LED state)
+    if (currentLevel === 2) {
+      for (const sw of LEVEL2_INTERACTABLES) {
+        ctx.save();
+        ctx.translate(sw.x, sw.y);
+        const isOn = !!sw.active;
+        const ledColor = isOn ? "#9ee0b0" : "#d94a38";
+        // Soft aura
+        const swGlow = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+        swGlow.addColorStop(0, isOn ? "rgba(158, 224, 176, 0.35)" : "rgba(217, 74, 56, 0.35)");
+        swGlow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = swGlow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 26, 0, Math.PI * 2);
+        ctx.fill();
+        // Switch box
+        ctx.fillStyle = "#1c2224";
+        ctx.fillRect(-12, -12, 24, 24);
+        ctx.strokeStyle = ledColor;
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(-12, -12, 24, 24);
+        // LED
+        ctx.fillStyle = ledColor;
+        ctx.beginPath();
+        ctx.arc(0, -4, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        // Spinning rotor cue on the Flooded Wing drain pump when running
+        if (sw.id === "l2-pump-switch" && isOn) {
+          ctx.strokeStyle = "rgba(158, 224, 176, 0.7)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 18, time * 5, time * 5 + Math.PI * 1.1);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    // Small glowing marker on the Storage room note so players notice it (Level 1)
+    if (currentLevel === 1) {
+      ctx.fillStyle = "rgba(226, 184, 87, 0.72)";
+      ctx.fillRect(339, 544, 12, 14);
+      ctx.fillStyle = "#1f1a10";
+      ctx.fillRect(341, 547, 8, 2);
+      ctx.fillRect(341, 551, 6, 2);
+    }
 
     // Short floating interaction prompt above the nearest usable object
     if (state === "playing" && nearbyInteractable) {
