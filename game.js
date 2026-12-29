@@ -28,6 +28,7 @@
   const overlayTitle = document.getElementById("overlay-title");
   const overlaySubtitle = document.getElementById("overlay-subtitle");
   const btnStart = document.getElementById("btn-start");
+  const btnSecondary = document.getElementById("btn-secondary");
 
   const W = canvas.width;
   const H = canvas.height;
@@ -659,8 +660,8 @@
     if (target.kind === "signal-source") {
       const gained = awardLevelScore(currentLevel);
       if (currentLevel === 1) {
-        startLevel(2);
-        showStatus(`LEVEL 1 CLEAR +${gained.total} PTS (BATTERY BONUS +${gained.batteryBonus})`, 4.0);
+        signalsLocked = 1;
+        showLevel1Complete(gained);
       } else {
         signalsLocked = SIGNALS_TARGET;
         tutorial.step = 3;
@@ -844,7 +845,7 @@
     entity.active = false;
     entity.progress = 0;
     entity.exposure = 0;
-    entity.nextSpawnTimer = level === 1 ? 4.2 : 2.6;
+    entity.nextSpawnTimer = level === 1 ? 5.2 : 6.0;
 
     if (level === 1) {
       SIGNAL_SOURCE.x = 1070;
@@ -909,32 +910,52 @@
     hud.classList.remove("hidden");
     controls.classList.remove("hidden");
     overlay.classList.add("hidden");
+    if (btnSecondary) btnSecondary.classList.add("hidden");
     startLevel(1);
+  }
+
+  function showLevel1Complete(gained) {
+    state = "level1_complete";
+    audio.setStatic(0);
+    audio.playPing();
+    overlayTitle.textContent = "LEVEL 1 COMPLETED";
+    overlaySubtitle.innerHTML =
+      `Earned <strong>+${gained.total}</strong> pts (Battery bonus: <strong>+${gained.batteryBonus}</strong>). Move to Level 2 or play Level 1 again?`;
+    btnStart.textContent = "NEXT LEVEL";
+    if (btnSecondary) {
+      btnSecondary.textContent = "PLAY LEVEL 1 AGAIN";
+      btnSecondary.classList.remove("hidden");
+    }
+    hud.classList.add("hidden");
+    controls.classList.add("hidden");
+    if (tutorialBar) tutorialBar.classList.add("hidden");
+    overlay.classList.remove("hidden");
   }
 
   function endGame(won, reason = "caught") {
     state = won ? "won" : "lost";
     audio.setStatic(0);
+    if (btnSecondary) btnSecondary.classList.add("hidden");
     if (won) {
       audio.playPing();
-      overlayTitle.textContent = "SIGNAL RECEIVED";
+      overlayTitle.textContent = "LEVEL 2 COMPLETED";
       overlaySubtitle.innerHTML =
         `Final Score: <strong>${score}</strong> &middot; Time: <strong>${formatTime(elapsedTime)}</strong> &middot; Battery Left: <strong>${Math.ceil(battery)}%</strong>`;
       btnStart.textContent = "PLAY AGAIN";
     } else if (reason === "battery") {
       audio.playClick();
       flashRed = 0.6;
-      overlayTitle.textContent = "POWER DEPLETED";
+      overlayTitle.textContent = currentLevel === 2 ? "LEVEL 2 FAILED" : "LEVEL 1 FAILED";
       overlaySubtitle.innerHTML =
-        `Your flashlight died in the dark. Score: <strong>${score}</strong> &middot; Time: <strong>${formatTime(elapsedTime)}</strong>`;
+        `Your flashlight battery ran out. Score: <strong>${score}</strong> &middot; Time: <strong>${formatTime(elapsedTime)}</strong>`;
       btnStart.textContent = "TRY AGAIN";
     } else {
       audio.playScream();
       flashRed = 1;
       screenShake = 22;
-      overlayTitle.textContent = "SIGNAL LOST";
+      overlayTitle.textContent = currentLevel === 2 ? "LEVEL 2 FAILED" : "LEVEL 1 FAILED";
       overlaySubtitle.innerHTML =
-        `Score: <strong>${score}</strong> &middot; Time: <strong>${formatTime(elapsedTime)}</strong> &middot; Keep the beam on it next time.`;
+        `It caught you in the dark. Score: <strong>${score}</strong> &middot; Time: <strong>${formatTime(elapsedTime)}</strong>`;
       btnStart.textContent = "TRY AGAIN";
     }
     hud.classList.add("hidden");
@@ -1075,10 +1096,10 @@
     btnTune.classList.toggle("active", tuning);
     btnLight.classList.toggle("active", flashlightOn);
 
-    // Capped flashlight battery: drains while ON, conserved (holds charge) when OFF
+    // Capped flashlight battery: drains slowly while ON, conserved (holds charge) when OFF
     if (flashlightOn) {
       const prevBat = battery;
-      battery -= dt * 4.5;
+      battery -= dt * 2.2;
       if (prevBat >= 25 && battery < 25) {
         showStatus("BATTERY LOW — PRESS [F] TO CONSERVE", 2.8);
       }
@@ -1183,7 +1204,7 @@
         }
       } else {
         entity.exposure = Math.max(0, entity.exposure - dt * 0.5);
-        const speed = 0.085 + signalsLocked * 0.025 + (tuning ? 0.06 : 0);
+        const speed = 0.048 + signalsLocked * 0.015 + (tuning ? 0.03 : 0);
         entity.progress += dt * speed;
       }
 
@@ -1927,8 +1948,24 @@
 
   btnStart.addEventListener("click", () => {
     audio.init();
-    resetGame();
+    if (state === "level1_complete") {
+      state = "playing";
+      if (btnSecondary) btnSecondary.classList.add("hidden");
+      hud.classList.remove("hidden");
+      controls.classList.remove("hidden");
+      overlay.classList.add("hidden");
+      startLevel(2);
+    } else {
+      resetGame();
+    }
   });
+
+  if (btnSecondary) {
+    btnSecondary.addEventListener("click", () => {
+      audio.init();
+      resetGame();
+    });
+  }
 
   requestAnimationFrame(loop);
 })();
