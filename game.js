@@ -352,6 +352,135 @@
 
   const audio = new AudioEngine();
 
+  // Interactable props & machinery across connected rooms
+  const INTERACTABLES = [
+    {
+      id: "breaker-switch",
+      kind: "switch",
+      x: 1124,
+      y: 535,
+      prompt: "[E] SWITCH",
+      active: false
+    },
+    {
+      id: "storage-note",
+      kind: "note",
+      x: 345,
+      y: 550,
+      prompt: "[E] READ",
+      text: "NOTE: \"It follows the static. Keep the beam on its eyes.\""
+    },
+    {
+      id: "generator",
+      kind: "machinery",
+      x: 175,
+      y: 156,
+      prompt: "[E] INSPECT",
+      active: false
+    },
+    {
+      id: "boiler",
+      kind: "machinery",
+      x: 975,
+      y: 155,
+      prompt: "[E] INSPECT",
+      active: false
+    }
+  ];
+
+  const INTERACT_RADIUS = 72;
+  let nearbyInteractable = null;
+  let statusMessage = "";
+  let statusMessageTimer = 0;
+
+  function showStatus(msg, duration = 3.2) {
+    statusMessage = msg;
+    statusMessageTimer = duration;
+    hudStatus.textContent = msg;
+  }
+
+  function findNearbyInteractable() {
+    let best = null;
+    let bestDist = INTERACT_RADIUS;
+
+    // Check doors
+    for (const d of DOORS) {
+      const cx = d.x + d.w / 2;
+      const cy = d.y + d.h / 2;
+      const dist = Math.hypot(PLAYER.x - cx, PLAYER.y - cy);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = {
+          kind: "door",
+          door: d,
+          x: cx,
+          y: cy,
+          prompt: d.locked ? "[E] LOCK" : d.closed ? "[E] OPEN" : "[E] CLOSE"
+        };
+      }
+    }
+
+    // Check notes, switches & machinery
+    for (const obj of INTERACTABLES) {
+      const dist = Math.hypot(PLAYER.x - obj.x, PLAYER.y - obj.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = {
+          kind: obj.kind,
+          obj,
+          x: obj.x,
+          y: obj.y,
+          prompt: obj.prompt
+        };
+      }
+    }
+
+    return best;
+  }
+
+  function triggerInteraction() {
+    if (state !== "playing") return;
+    const target = findNearbyInteractable();
+    if (!target) return;
+
+    audio.playClick();
+    if (target.kind === "door") {
+      const d = target.door;
+      if (d.locked) {
+        showStatus(`LOCKED — ${SIGNALS_TARGET - signalsLocked} SIGNAL(S) REMAIN`);
+        return;
+      }
+      d.closed = !d.closed;
+      if (d.closed) {
+        d.savedOpen = d.open || 0.45;
+        d.open = 0;
+        showStatus("DOOR CLOSED", 2.0);
+      } else {
+        d.open = d.savedOpen || 0.45;
+        showStatus("DOOR OPENED", 2.0);
+      }
+    } else if (target.kind === "switch") {
+      target.obj.active = !target.obj.active;
+      bulbFlicker = target.obj.active ? 1.25 : 0.45;
+      showStatus(
+        target.obj.active ? "BREAKER ON — LIGHTS STABILIZED" : "BREAKER OFF — CORRIDOR DIMMED",
+        2.8
+      );
+    } else if (target.kind === "note") {
+      showStatus(target.obj.text, 4.8);
+    } else if (target.kind === "machinery") {
+      if (target.obj.id === "generator") {
+        target.obj.active = !target.obj.active;
+        showStatus(
+          target.obj.active ? "GENERATOR: HUMMING LOUDLY" : "GENERATOR: IDLE / COLD",
+          2.6
+        );
+      } else {
+        showStatus("BOILER: LOW PRESSURE — PIPES DRIPPING", 2.8);
+      }
+    }
+  }
+
   // --- Game State ---
   let state = "menu"; // menu | playing | won | lost
   let lastTime = 0;
@@ -534,6 +663,15 @@
     }
 
     if (state !== "playing") return;
+
+    if (statusMessageTimer > 0) {
+      statusMessageTimer -= dt;
+      if (statusMessageTimer <= 0) {
+        hudStatus.textContent = "HOLD [E] TO TUNE AT RADIO DESK";
+      }
+    }
+
+    nearbyInteractable = findNearbyInteractable();
 
     // --- Smooth WASD / Arrow Key Movement with Wall Collision ---
     let inputX = 0;
@@ -1172,6 +1310,34 @@
       ctx.fillRect(d.x + 8, d.y + 1, d.w - 16, 4);
     }
 
+    // Small glowing marker on the Storage room note so players notice it
+    ctx.fillStyle = "rgba(226, 184, 87, 0.72)";
+    ctx.fillRect(339, 544, 12, 14);
+    ctx.fillStyle = "#1f1a10";
+    ctx.fillRect(341, 547, 8, 2);
+    ctx.fillRect(341, 551, 6, 2);
+
+    // Short floating interaction prompt above the nearest usable object
+    if (state === "playing" && nearbyInteractable) {
+      const px = nearbyInteractable.x;
+      const py = nearbyInteractable.y - 26;
+      ctx.save();
+      ctx.font = "bold 11px Courier New, monospace";
+      const tw = ctx.measureText(nearbyInteractable.prompt).width;
+      const bw = tw + 14;
+      const bh = 20;
+      ctx.fillStyle = "rgba(5, 8, 9, 0.88)";
+      ctx.fillRect(px - bw / 2, py - bh / 2, bw, bh);
+      ctx.strokeStyle = "#9ee0b0";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(px - bw / 2, py - bh / 2, bw, bh);
+      ctx.fillStyle = "#9ee0b0";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(nearbyInteractable.prompt, px, py + 0.5);
+      ctx.restore();
+    }
+
     // Red danger flash on jump scare
     if (flashRed > 0) {
       ctx.fillStyle = `rgba(180, 24, 18, ${flashRed * 0.65})`;
@@ -1234,6 +1400,9 @@
       e.preventDefault();
       moveKeys.add(k);
     } else if (k === "e") {
+      if (!e.repeat && nearbyInteractable) {
+        triggerInteraction();
+      }
       keyTune = true;
     } else if (k === "f" || e.code === "Space") {
       e.preventDefault();
