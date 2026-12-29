@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BASEMENT SIGNAL</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" width="1280" height="720" aria-label="Basement Signal game canvas"></canvas>
+
+    <!-- Subtle CRT scanlines & vignette -->
+    <div class="crt-overlay" aria-hidden="true"></div>
+
+    <!-- Minimal HUD -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-group">
+        <span class="hud-label">SIGNAL</span>
+        <span id="hud-signals" class="hud-value">0 / 3</span>
+      </div>
+      <div class="hud-group">
+        <span class="hud-label">BATTERY</span>
+        <div class="bar"><div id="hud-battery-fill" class="bar-fill"></div></div>
+      </div>
+      <div class="hud-group">
+        <span class="hud-label">STATIC</span>
+        <div class="bar danger"><div id="hud-noise-fill" class="bar-fill"></div></div>
+      </div>
+      <div class="hud-group hud-right">
+        <span id="hud-status" class="hud-status">HOLD [E] OR [TUNE] TO LOCK SIGNAL</span>
+      </div>
+    </div>
+
+    <!-- On-screen quick controls for mouse/touch -->
+    <div id="controls" class="controls hidden">
+      <button id="btn-tune" type="button" class="ctrl-btn">HOLD TO TUNE [E]</button>
+      <button id="btn-light" type="button" class="ctrl-btn">LIGHT [F / SPACE]</button>
+      <button id="btn-mute" type="button" class="ctrl-btn small">AUDIO: ON</button>
+    </div>
+
+    <!-- Start / End Overlay -->
+    <div id="overlay" class="overlay">
+      <div class="panel">
+        <h1 id="overlay-title" class="glitch-title">BASEMENT SIGNAL</h1>
+        <p id="overlay-subtitle" class="subtitle">
+          Lock onto <strong>3 distress signals</strong> before it finds you in the dark.
+        </p>
+        <ul class="instructions">
+          <li><span>Mouse</span> Aim flashlight</li>
+          <li><span>F / Space</span> Toggle flashlight (drives it back)</li>
+          <li><span>Hold E</span> Tune the radio (attracts it)</li>
+        </ul>
+        <button id="btn-start" type="button" class="start-btn">DESCEND</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
