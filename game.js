@@ -884,7 +884,7 @@
     startLevel(1);
   }
 
-  function endGame(won) {
+  function endGame(won, reason = "caught") {
     state = won ? "won" : "lost";
     audio.setStatic(0);
     if (won) {
@@ -893,6 +893,13 @@
       overlaySubtitle.innerHTML =
         `Final Score: <strong>${score}</strong> &middot; Time: <strong>${formatTime(elapsedTime)}</strong> &middot; Battery Left: <strong>${Math.ceil(battery)}%</strong>`;
       btnStart.textContent = "PLAY AGAIN";
+    } else if (reason === "battery") {
+      audio.playClick();
+      flashRed = 0.6;
+      overlayTitle.textContent = "POWER DEPLETED";
+      overlaySubtitle.innerHTML =
+        `Your flashlight died in the dark. Score: <strong>${score}</strong> &middot; Time: <strong>${formatTime(elapsedTime)}</strong>`;
+      btnStart.textContent = "TRY AGAIN";
     } else {
       audio.playScream();
       flashRed = 1;
@@ -1051,7 +1058,8 @@
         battery = 0;
         flashlightOn = false;
         audio.playClick();
-        showStatus("BATTERY DEPLETED — FOLLOW THE PULSE", 3.4);
+        endGame(false, "battery");
+        return;
       }
     }
 
