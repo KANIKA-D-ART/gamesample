@@ -374,6 +374,16 @@
     speed: 220 + Math.random() * 140
   }));
 
+  // Floating dust motes for atmospheric depth
+  const dust = Array.from({ length: 34 }, () => ({
+    x: MAP.x + Math.random() * MAP.w,
+    y: MAP.y + Math.random() * MAP.h,
+    vx: (Math.random() - 0.5) * 10,
+    vy: (Math.random() - 0.5) * 8,
+    size: 1 + Math.random() * 1.6,
+    alpha: 0.12 + Math.random() * 0.25
+  }));
+
   function resetGame() {
     state = "playing";
     PLAYER.x = W / 2;
@@ -475,6 +485,16 @@
     for (const d of drips) {
       d.y += d.speed * dt;
       if (d.y > H - 140) d.y = 68;
+    }
+
+    // Drift dust motes slowly across the basement
+    for (const m of dust) {
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (m.x < MAP.x) m.x = MAP.x + MAP.w;
+      if (m.x > MAP.x + MAP.w) m.x = MAP.x;
+      if (m.y < MAP.y) m.y = MAP.y + MAP.h;
+      if (m.y > MAP.y + MAP.h) m.y = MAP.y;
     }
 
     // Subtle overhead bulb flicker
@@ -737,7 +757,11 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Draw concrete walls
+    // Draw concrete walls with soft ambient occlusion drop shadows
+    for (const w of WALLS) {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.fillRect(w.x + 4, w.y + 5, w.w, w.h);
+    }
     for (const w of WALLS) {
       ctx.fillStyle = "#283032";
       ctx.fillRect(w.x, w.y, w.w, w.h);
@@ -882,35 +906,35 @@
   }
 
   function drawLighting() {
-    // Soft darkness layer (lighter than before so the full floorplan reads clearly)
+    // Deeper moody darkness layer
     ctx.save();
-    ctx.fillStyle = `rgba(2, 4, 5, ${0.72 - bulbFlicker * 0.14})`;
+    ctx.fillStyle = `rgba(3, 5, 7, ${0.8 - bulbFlicker * 0.14})`;
     ctx.fillRect(0, 0, W, H);
 
     // Carve out dim ambient around overhead corridor bulb
     ctx.globalCompositeOperation = "destination-out";
-    const bulbGrad = ctx.createRadialGradient(W / 2, 358, 20, W / 2, 358, 420);
-    bulbGrad.addColorStop(0, `rgba(255,255,255,${0.38 * bulbFlicker})`);
+    const bulbGrad = ctx.createRadialGradient(W / 2, 358, 16, W / 2, 358, 410);
+    bulbGrad.addColorStop(0, `rgba(255,255,255,${0.44 * bulbFlicker})`);
     bulbGrad.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = bulbGrad;
     ctx.beginPath();
-    ctx.arc(W / 2, 358, 420, 0, Math.PI * 2);
+    ctx.arc(W / 2, 358, 410, 0, Math.PI * 2);
     ctx.fill();
 
     // Carve out dim glow around radio desk
     const deskGrad = ctx.createRadialGradient(
-      W / 2,
-      H - 110,
-      20,
-      W / 2,
-      H - 110,
-      250
+      DESK.x,
+      DESK.y,
+      15,
+      DESK.x,
+      DESK.y,
+      210
     );
-    deskGrad.addColorStop(0, "rgba(255,255,255,0.55)");
+    deskGrad.addColorStop(0, "rgba(255,255,255,0.52)");
     deskGrad.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = deskGrad;
     ctx.beginPath();
-    ctx.arc(W / 2, H - 110, 250, 0, Math.PI * 2);
+    ctx.arc(DESK.x, DESK.y, 210, 0, Math.PI * 2);
     ctx.fill();
 
     // Flashlight cone
@@ -939,6 +963,21 @@
 
     ctx.restore();
 
+    // Faint warm tungsten tint from central corridor bulb
+    const warmCorridor = ctx.createRadialGradient(W / 2, 358, 10, W / 2, 358, 300);
+    warmCorridor.addColorStop(0, `rgba(255, 210, 145, ${0.08 * bulbFlicker})`);
+    warmCorridor.addColorStop(1, "rgba(255, 210, 145, 0)");
+    ctx.fillStyle = warmCorridor;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle pulsing red emergency glow near locked stairwell exit door
+    const emergencyPulse = 0.5 + 0.5 * Math.sin(time * 2.4);
+    const exitGlow = ctx.createRadialGradient(640, 82, 4, 640, 82, 120);
+    exitGlow.addColorStop(0, `rgba(217, 74, 56, ${0.14 + emergencyPulse * 0.1})`);
+    exitGlow.addColorStop(1, "rgba(217, 74, 56, 0)");
+    ctx.fillStyle = exitGlow;
+    ctx.fillRect(510, 60, 260, 150);
+
     // Faint warm tint inside flashlight cone
     if (flashlightOn && battery > 0) {
       const angle = Math.atan2(mouseY - PLAYER.y, mouseX - PLAYER.x);
@@ -951,7 +990,7 @@
         PLAYER.y,
         520
       );
-      tint.addColorStop(0, "rgba(255, 240, 200, 0.12)");
+      tint.addColorStop(0, "rgba(255, 240, 200, 0.13)");
       tint.addColorStop(1, "rgba(255, 240, 200, 0)");
       ctx.fillStyle = tint;
       ctx.beginPath();
@@ -959,6 +998,33 @@
       ctx.arc(PLAYER.x, PLAYER.y, 520, angle - spread, angle + spread);
       ctx.closePath();
       ctx.fill();
+    }
+
+    // Floating dust motes (brighter inside the flashlight beam)
+    for (const m of dust) {
+      const lit = isPointInFlashlight(m.x, m.y);
+      ctx.fillStyle = `rgba(220, 232, 224, ${lit ? m.alpha * 1.9 : m.alpha * 0.45})`;
+      ctx.fillRect(m.x, m.y, m.size, m.size);
+    }
+
+    // Subtle film static flecks proportional to radio noise / danger
+    const staticIntensity = Math.max(noiseLevel / 100, entity.active ? entity.progress * 0.8 : 0);
+    if (staticIntensity > 0.08) {
+      const count = Math.floor(staticIntensity * 45);
+      ctx.fillStyle = `rgba(235, 242, 236, ${0.06 + staticIntensity * 0.12})`;
+      for (let i = 0; i < count; i++) {
+        ctx.fillRect(Math.random() * W, Math.random() * H, 2, 2);
+      }
+    }
+
+    // Subtle heartbeat red edge pulse when entity is dangerously close
+    if (entity.active && entity.progress > 0.35) {
+      const pulse = (Math.sin(time * (6 + entity.progress * 6)) * 0.5 + 0.5) * (entity.progress - 0.35);
+      const edgeGrad = ctx.createRadialGradient(W / 2, H / 2, 240, W / 2, H / 2, 760);
+      edgeGrad.addColorStop(0, "rgba(180, 24, 18, 0)");
+      edgeGrad.addColorStop(1, `rgba(180, 24, 18, ${pulse * 0.48})`);
+      ctx.fillStyle = edgeGrad;
+      ctx.fillRect(0, 0, W, H);
     }
 
     // Red danger flash on jump scare
