@@ -9,6 +9,10 @@
   const hudNoiseFill = document.getElementById("hud-noise-fill");
   const hudStatus = document.getElementById("hud-status");
 
+  const tutorialBar = document.getElementById("tutorial-bar");
+  const tutorialStepEl = document.getElementById("tutorial-step");
+  const tutorialTextEl = document.getElementById("tutorial-text");
+
   const controls = document.getElementById("controls");
   const btnTune = document.getElementById("btn-tune");
   const btnLight = document.getElementById("btn-light");
@@ -400,6 +404,34 @@
   let statusMessage = "";
   let statusMessageTimer = 0;
 
+  // Guided Level 1 Tutorial state
+  const tutorial = {
+    step: 0, // 0: move, 1: interact, 2: track signal source, 3: done
+    movedDist: 0,
+    interacted: false
+  };
+
+  function updateTutorialHud() {
+    if (!tutorialBar) return;
+    if (state !== "playing") {
+      tutorialBar.classList.add("hidden");
+      return;
+    }
+    tutorialBar.classList.remove("hidden");
+    if (tutorial.step === 0) {
+      tutorialStepEl.textContent = "LEVEL 1 · 1/3 MOVE";
+      tutorialTextEl.textContent = "Use [WASD] or [Arrow Keys] to walk out of the Radio Room";
+    } else if (tutorial.step === 1) {
+      tutorialStepEl.textContent = "LEVEL 1 · 2/3 INTERACT";
+      tutorialTextEl.textContent = "Walk near a door, note, or switch and press [E]";
+    } else if (tutorial.step === 2) {
+      tutorialStepEl.textContent = "LEVEL 1 · 3/3 TRACK SIGNAL";
+      tutorialTextEl.textContent = "Follow the pulse & STRENGTH meter to the Boiler Room, then press [E]";
+    } else {
+      tutorialBar.classList.add("hidden");
+    }
+  }
+
   function showStatus(msg, duration = 3.2) {
     statusMessage = msg;
     statusMessageTimer = duration;
@@ -466,9 +498,22 @@
 
     audio.playClick();
     if (target.kind === "signal-source") {
+      tutorial.step = 3;
+      updateTutorialHud();
       endGame(true);
       return;
-    } else if (target.kind === "door") {
+    }
+
+    if (!tutorial.interacted) {
+      tutorial.interacted = true;
+      if (tutorial.step === 1) {
+        tutorial.step = 2;
+        audio.playPing();
+        updateTutorialHud();
+      }
+    }
+
+    if (target.kind === "door") {
       const d = target.door;
       if (d.locked) {
         showStatus(`LOCKED — ${SIGNALS_TARGET - signalsLocked} SIGNAL(S) REMAIN`);
@@ -594,6 +639,10 @@
     hud.classList.remove("hidden");
     controls.classList.remove("hidden");
     overlay.classList.add("hidden");
+    tutorial.step = 0;
+    tutorial.movedDist = 0;
+    tutorial.interacted = false;
+    updateTutorialHud();
     hudStatus.textContent = "HOLD [E] OR [TUNE] TO LOCK SIGNAL";
     updateHud();
   }
@@ -618,6 +667,7 @@
     }
     hud.classList.add("hidden");
     controls.classList.add("hidden");
+    if (tutorialBar) tutorialBar.classList.add("hidden");
     overlay.classList.remove("hidden");
   }
 
@@ -727,9 +777,21 @@
     }
 
     // Move player then resolve collisions against walls, closed/locked doors & solid objects
+    const prevX = PLAYER.x;
+    const prevY = PLAYER.y;
     PLAYER.x += PLAYER.vx * dt;
     PLAYER.y += PLAYER.vy * dt;
     resolveEntityCollisions(PLAYER, getSolidColliders());
+
+    // Advance tutorial step 1 once the player moves a bit
+    if (tutorial.step === 0) {
+      tutorial.movedDist += Math.hypot(PLAYER.x - prevX, PLAYER.y - prevY);
+      if (tutorial.movedDist > 55) {
+        tutorial.step = tutorial.interacted ? 2 : 1;
+        audio.playPing();
+        updateTutorialHud();
+      }
+    }
 
     // Clamp to outer basement bounds as a safety net
     PLAYER.x = Math.max(MAP.x + WALL_T + PLAYER.radius, Math.min(MAP.x + MAP.w - WALL_T - PLAYER.radius, PLAYER.x));
