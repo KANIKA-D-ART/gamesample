@@ -4,6 +4,7 @@
 
   const hud = document.getElementById("hud");
   const hudSignals = document.getElementById("hud-signals");
+  const hudStrengthFill = document.getElementById("hud-strength-fill");
   const hudBatteryFill = document.getElementById("hud-battery-fill");
   const hudNoiseFill = document.getElementById("hud-noise-fill");
   const hudStatus = document.getElementById("hud-status");
@@ -277,17 +278,18 @@
       osc.stop(t + 0.55);
     }
 
-    playDistressPulse(signalsLocked = 0) {
+    playDistressPulse(signalsLocked = 0, strength = 0.5) {
       if (!this.initialized || this.muted) return;
       const t = this.ctx.currentTime;
-      const baseFreq = 520 + signalsLocked * 55;
-      // Subtle repeating sonar blip (consistent rhythm players can follow)
+      const baseFreq = 460 + signalsLocked * 50 + strength * 220;
+      const vol = 0.025 + strength * 0.075;
+      // Subtle repeating sonar blip scaling with proximity strength
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = "sine";
       osc.frequency.setValueAtTime(baseFreq, t);
       osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, t + 0.18);
-      gain.gain.setValueAtTime(0.055, t);
+      gain.gain.setValueAtTime(vol, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
       osc.connect(gain).connect(this.ctx.destination);
       osc.start(t);
@@ -377,6 +379,9 @@
   const SIGNAL_PULSE_INTERVAL = 2.2;
   let signalPulseTimer = 0.6;
   const signalRings = [];
+  let signalStrength = 100; // 0..100 based on proximity to the radio desk source
+  const MAX_SIGNAL_DIST = 680;
+  const MIN_SIGNAL_DIST = 75;
 
   const entity = {
     active: false,
@@ -607,23 +612,37 @@
 
     audio.setStatic(tuning ? 0.55 + Math.random() * 0.25 : noiseLevel / 260);
 
-    // Repeating distress signal pulse radiating from the radio desk
+    // Compute live signal strength from player proximity to the radio desk source
+    const sigSrcX = DESK.x - 38;
+    const sigSrcY = DESK.y;
+    const sigDist = Math.hypot(PLAYER.x - sigSrcX, PLAYER.y - sigSrcY);
+    const strength01 = Math.max(
+      0,
+      Math.min(1, 1 - (sigDist - MIN_SIGNAL_DIST) / (MAX_SIGNAL_DIST - MIN_SIGNAL_DIST))
+    );
+    signalStrength = strength01 * 100;
+
+    // Repeating distress signal pulse radiating from the radio desk (intensity scales with proximity)
     signalPulseTimer -= dt;
     if (signalPulseTimer <= 0) {
-      signalPulseTimer = tuning ? 0.9 : SIGNAL_PULSE_INTERVAL;
+      const interval = tuning
+        ? 0.55
+        : 2.8 - strength01 * 2.05; // 2.8s far away -> 0.75s right next to the source
+      signalPulseTimer = interval;
       signalRings.push({
-        x: DESK.x - 38,
-        y: DESK.y,
+        x: sigSrcX,
+        y: sigSrcY,
         r: 12,
-        maxR: tuning ? 260 : 560,
-        alpha: tuning ? 0.85 : 0.68
+        maxR: tuning ? 260 : 380 + strength01 * 220,
+        alpha: 0.3 + strength01 * 0.6,
+        lineWidth: 1.5 + strength01 * 2.0
       });
-      audio.playDistressPulse(signalsLocked);
+      audio.playDistressPulse(signalsLocked, strength01);
     }
     for (let i = signalRings.length - 1; i >= 0; i--) {
       const ring = signalRings[i];
-      ring.r += (tuning ? 240 : 210) * dt;
-      ring.alpha = Math.max(0, 1 - ring.r / ring.maxR) * (tuning ? 0.78 : 0.56);
+      ring.r += (tuning ? 240 : 190 + strength01 * 70) * dt;
+      ring.alpha = Math.max(0, 1 - ring.r / ring.maxR) * (0.32 + strength01 * 0.58);
       if (ring.r >= ring.maxR) signalRings.splice(i, 1);
     }
 
@@ -682,6 +701,11 @@
 
   function updateHud() {
     hudSignals.textContent = `${signalsLocked} / ${SIGNALS_TARGET}`;
+    if (hudStrengthFill) {
+      hudStrengthFill.style.width = `${signalStrength.toFixed(0)}%`;
+      hudStrengthFill.style.backgroundColor =
+        signalStrength > 75 ? "#c8f7d2" : signalStrength > 35 ? "#9ee0b0" : "#4b7f5d";
+    }
     hudBatteryFill.style.width = `${battery.toFixed(0)}%`;
     hudBatteryFill.style.backgroundColor = battery < 25 ? "#d94a38" : "#9ee0b0";
     hudNoiseFill.style.width = `${noiseLevel.toFixed(0)}%`;
@@ -1120,7 +1144,7 @@
     for (const ring of signalRings) {
       ctx.save();
       ctx.strokeStyle = `rgba(158, 224, 176, ${ring.alpha})`;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = ring.lineWidth || 2;
       ctx.beginPath();
       ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
       ctx.stroke();
