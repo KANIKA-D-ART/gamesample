@@ -84,18 +84,95 @@
     { x: 863, y: 417, w: WALL_T, h: 229 }
   ];
 
-  // Doors (x, y, width, height, orientation, label/locked)
+  // Doors (x, y, width, height, open angle, locked/closed state)
   const DOORS = [
-    // Locked steel exit door at top of stairwell
-    { x: 595, y: 74, w: 90, h: 12, color: "#6d322b", locked: true },
-    // Interior hinged doors (slightly ajar visually)
-    { x: 205, y: 291, w: 80, h: 6, color: "#5c4c38", open: 0.45 },
-    { x: 595, y: 242, w: 90, h: 6, color: "#4d595c", open: -0.35 },
-    { x: 995, y: 291, w: 80, h: 6, color: "#5c4c38", open: 0.35 },
-    { x: 205, y: 421, w: 80, h: 6, color: "#5c4c38", open: -0.4 },
-    { x: 595, y: 421, w: 90, h: 6, color: "#506459", open: 0.65 },
-    { x: 995, y: 421, w: 80, h: 6, color: "#5c4c38", open: -0.3 }
+    // Locked steel exit door at top of stairwell (solid collider)
+    { x: 595, y: 74, w: 90, h: 12, color: "#6d322b", locked: true, closed: true },
+    // Interior hinged doors (slightly ajar visually; passable when not closed/locked)
+    { x: 205, y: 291, w: 80, h: 6, color: "#5c4c38", open: 0.45, closed: false },
+    { x: 595, y: 242, w: 90, h: 6, color: "#4d595c", open: -0.35, closed: false },
+    { x: 995, y: 291, w: 80, h: 6, color: "#5c4c38", open: 0.35, closed: false },
+    { x: 205, y: 421, w: 80, h: 6, color: "#5c4c38", open: -0.4, closed: false },
+    { x: 595, y: 421, w: 90, h: 6, color: "#506459", open: 0.65, closed: false },
+    { x: 995, y: 421, w: 80, h: 6, color: "#5c4c38", open: -0.3, closed: false }
   ];
+
+  // Solid radio desk collider in the Radio Room
+  const SOLID_OBJECTS = [
+    { id: "radio-desk", x: DESK.x - 110, y: DESK.y - 28, w: 220, h: 56 }
+  ];
+
+  // --- Reusable Collision Helpers (for walls, closed doors, objects & hazards) ---
+  function circleIntersectsRect(cx, cy, r, rect) {
+    const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    return dx * dx + dy * dy < r * r;
+  }
+
+  function circleIntersectsCircle(ax, ay, ar, bx, by, br) {
+    const dx = ax - bx;
+    const dy = ay - by;
+    const sum = ar + br;
+    return dx * dx + dy * dy < sum * sum;
+  }
+
+  function pointInRect(px, py, rect) {
+    return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
+  }
+
+  function getSolidColliders(extra = []) {
+    const closedDoors = DOORS.filter((d) => d.locked || d.closed);
+    return [...WALLS, ...closedDoors, ...SOLID_OBJECTS, ...extra];
+  }
+
+  function resolveCircleRect(ent, rect) {
+    if (!circleIntersectsRect(ent.x, ent.y, ent.radius, rect)) return false;
+
+    const closestX = Math.max(rect.x, Math.min(ent.x, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(ent.y, rect.y + rect.h));
+    const dx = ent.x - closestX;
+    const dy = ent.y - closestY;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > 0.0001) {
+      const overlap = ent.radius - dist;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      ent.x += nx * overlap;
+      ent.y += ny * overlap;
+      // Remove velocity component pushing into the collider
+      if (typeof ent.vx === "number" && typeof ent.vy === "number") {
+        const vn = ent.vx * nx + ent.vy * ny;
+        if (vn < 0) {
+          ent.vx -= vn * nx;
+          ent.vy -= vn * ny;
+        }
+      }
+    } else {
+      // Fallback if center is strictly inside the rect: push out along nearest edge
+      const left = Math.abs(ent.x - rect.x);
+      const right = Math.abs(rect.x + rect.w - ent.x);
+      const top = Math.abs(ent.y - rect.y);
+      const bottom = Math.abs(rect.y + rect.h - ent.y);
+      const m = Math.min(left, right, top, bottom);
+      if (m === left) ent.x = rect.x - ent.radius;
+      else if (m === right) ent.x = rect.x + rect.w + ent.radius;
+      else if (m === top) ent.y = rect.y - ent.radius;
+      else ent.y = rect.y + rect.h + ent.radius;
+    }
+    return true;
+  }
+
+  function resolveEntityCollisions(ent, colliders) {
+    // Two passes prevent corner-catching when sliding between adjacent walls/doors
+    for (let pass = 0; pass < 2; pass++) {
+      for (const rect of colliders) {
+        resolveCircleRect(ent, rect);
+      }
+    }
+  }
 
   // Spawn points where "The Listener" can emerge inside connected rooms
   const SPAWNS = [
@@ -438,13 +515,10 @@
       }
     }
 
-    // Move along X then resolve wall collisions
+    // Move player then resolve collisions against walls, closed/locked doors & solid objects
     PLAYER.x += PLAYER.vx * dt;
-    resolvePlayerCollisions("x");
-
-    // Move along Y then resolve wall collisions
     PLAYER.y += PLAYER.vy * dt;
-    resolvePlayerCollisions("y");
+    resolveEntityCollisions(PLAYER, getSolidColliders());
 
     // Clamp to outer basement bounds as a safety net
     PLAYER.x = Math.max(MAP.x + WALL_T + PLAYER.radius, Math.min(MAP.x + MAP.w - WALL_T - PLAYER.radius, PLAYER.x));
@@ -540,28 +614,6 @@
     }
 
     updateHud();
-  }
-
-  function resolvePlayerCollisions(axis) {
-    const r = PLAYER.radius;
-    for (const w of WALLS) {
-      if (
-        PLAYER.x + r > w.x &&
-        PLAYER.x - r < w.x + w.w &&
-        PLAYER.y + r > w.y &&
-        PLAYER.y - r < w.y + w.h
-      ) {
-        if (axis === "x") {
-          if (PLAYER.vx > 0) PLAYER.x = w.x - r;
-          else if (PLAYER.vx < 0) PLAYER.x = w.x + w.w + r;
-          PLAYER.vx = 0;
-        } else {
-          if (PLAYER.vy > 0) PLAYER.y = w.y - r;
-          else if (PLAYER.vy < 0) PLAYER.y = w.y + w.h + r;
-          PLAYER.vy = 0;
-        }
-      }
-    }
   }
 
   function updateHud() {
