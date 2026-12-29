@@ -47,104 +47,6 @@
   // Fixed radio desk position inside the Radio Room
   const DESK = { x: W / 2, y: H - 120 };
 
-  // Level 1 floorplan data (stored as base layout snapshots)
-  const LEVEL1_ROOMS = [...ROOMS];
-  const LEVEL1_WALLS = [...WALLS];
-  const LEVEL1_DOORS = [...DOORS];
-  const LEVEL1_SPAWNS = [...SPAWNS];
-
-  // Level 2 environmental switches state
-  const L2_STATE = {
-    lightsOn: false,
-    pumpOn: false,
-    coreDoorUnlocked: true
-  };
-
-  // Level 2 floorplan: Sub-Level B (9 connected rooms, winding route, additional rooms)
-  const LEVEL2_ROOMS = [
-    { id: "archive", label: "ARCHIVE", x: 80, y: 74, w: 340, h: 175, floor: "#14161a" },
-    { id: "elevator", label: "ELEVATOR [LOCKED]", x: 420, y: 74, w: 440, h: 175, floor: "#111417" },
-    { id: "flooded", label: "FLOODED WING", x: 860, y: 74, w: 340, h: 175, floor: "#10171a" },
-    { id: "westhall", label: "WEST HALL", x: 80, y: 249, w: 340, h: 175, floor: "#171a1c" },
-    { id: "junction", label: "JUNCTION ROOM", x: 420, y: 249, w: 440, h: 175, floor: "#1a1718" },
-    { id: "easthall", label: "EAST HALL", x: 860, y: 249, w: 340, h: 175, floor: "#16191b" },
-    { id: "containment", label: "CONTAINMENT", x: 80, y: 424, w: 340, h: 222, floor: "#191415" },
-    { id: "entry", label: "ENTRY STAIRS", x: 420, y: 424, w: 440, h: 222, floor: "#131819" },
-    { id: "core", label: "BACKUP CORE", x: 860, y: 424, w: 340, h: 222, floor: "#131a16" }
-  ];
-
-  const LEVEL2_WALLS = [
-    // Outer perimeter
-    { x: 80, y: 74, w: 1120, h: WALL_T },
-    { x: 80, y: 632, w: 1120, h: WALL_T },
-    { x: 80, y: 74, w: WALL_T, h: 572 },
-    { x: 1186, y: 74, w: WALL_T, h: 572 },
-
-    // Horizontal divider 1 (y: 242) with doors: Archive->WestHall (190..270), Elevator->Junction (600..680), Flooded->EastHall (990..1070)
-    { x: 80, y: 242, w: 110, h: WALL_T },
-    { x: 270, y: 242, w: 330, h: WALL_T },
-    { x: 680, y: 242, w: 310, h: WALL_T },
-    { x: 1070, y: 242, w: 130, h: WALL_T },
-
-    // Horizontal divider 2 (y: 417) with doors: WestHall->Containment (190..270), Entry->Junction (600..680)
-    // Note: EastHall->Backup Core is intentionally blocked so the player must loop via Containment or EastHall? Wait: open door in EastHall->Core at x: 1070..1150!
-    { x: 80, y: 417, w: 110, h: WALL_T },
-    { x: 270, y: 417, w: 330, h: WALL_T },
-    { x: 680, y: 417, w: 390, h: WALL_T },
-    { x: 1150, y: 417, w: 50, h: WALL_T },
-
-    // Vertical divider left (x: 413) with doorway only in top row (Archive<->Elevator at y: 120..200) and middle row (WestHall<->Junction at y: 295..375)
-    { x: 413, y: 74, w: WALL_T, h: 46 },
-    { x: 413, y: 200, w: WALL_T, h: 95 },
-    { x: 413, y: 375, w: WALL_T, h: 271 },
-
-    // Vertical divider right (x: 853) with doorway only in top row (Elevator<->Flooded at y: 120..200), forcing a winding route through the top wing!
-    { x: 853, y: 74, w: WALL_T, h: 46 },
-    { x: 853, y: 200, w: WALL_T, h: 446 }
-  ];
-
-  const LEVEL2_DOORS = [
-    { x: 595, y: 74, w: 90, h: 12, color: "#6d322b", locked: true, closed: true },
-    { x: 190, y: 246, w: 80, h: 6, color: "#5c4c38", open: 0.4, closed: false },
-    { x: 600, y: 246, w: 80, h: 6, color: "#4d595c", open: -0.35, closed: false },
-    { x: 990, y: 246, w: 80, h: 6, color: "#4d595c", open: 0.45, closed: false },
-    { x: 190, y: 421, w: 80, h: 6, color: "#5c4c38", open: -0.35, closed: false },
-    { x: 600, y: 421, w: 80, h: 6, color: "#506459", open: 0.6, closed: false },
-    // Backup Core blast door (starts sealed in Level 2 — unseal via Containment switch!)
-    { x: 1070, y: 421, w: 80, h: 6, color: "#6d322b", open: 0, closed: true }
-  ];
-
-  const LEVEL2_SPAWNS = [
-    { name: "ARCHIVE", x: 245, y: 155 },
-    { name: "JUNCTION ROOM", x: 640, y: 335 },
-    { name: "FLOODED WING", x: 1030, y: 155 },
-    { name: "CONTAINMENT", x: 245, y: 530 },
-    { name: "EAST HALL", x: 1030, y: 335 }
-  ];
-
-  function applyLevelLayout(level) {
-    ROOMS.splice(0, ROOMS.length, ...(level === 1 ? LEVEL1_ROOMS : LEVEL2_ROOMS));
-    WALLS.splice(0, WALLS.length, ...(level === 1 ? LEVEL1_WALLS : LEVEL2_WALLS));
-    DOORS.splice(0, DOORS.length, ...(level === 1 ? LEVEL1_DOORS : LEVEL2_DOORS));
-    SPAWNS.splice(0, SPAWNS.length, ...(level === 1 ? LEVEL1_SPAWNS : LEVEL2_SPAWNS));
-    INTERACTABLES.splice(
-      0,
-      INTERACTABLES.length,
-      ...(level === 1 ? LEVEL1_INTERACTABLES : LEVEL2_INTERACTABLES)
-    );
-    if (level === 2) {
-      L2_STATE.lightsOn = false;
-      L2_STATE.pumpOn = false;
-      L2_STATE.coreDoorUnlocked = false;
-      const coreDoor = DOORS[DOORS.length - 1];
-      if (coreDoor) {
-        coreDoor.closed = true;
-        coreDoor.open = 0;
-        coreDoor.color = "#6d322b";
-      }
-    }
-  }
-
   // Current level (1 = guided tutorial, 2 = Sub-Level B)
   let currentLevel = 1;
 
@@ -316,6 +218,103 @@
     { name: "WEST CORRIDOR", x: 180, y: 358 },
     { name: "EAST CORRIDOR", x: 1100, y: 358 }
   ];
+
+  // Level 1 floorplan data snapshots (declared after ROOMS, WALLS, DOORS, SPAWNS)
+  const LEVEL1_ROOMS = [...ROOMS];
+  const LEVEL1_WALLS = [...WALLS];
+  const LEVEL1_DOORS = [...DOORS];
+  const LEVEL1_SPAWNS = [...SPAWNS];
+
+  // Level 2 environmental switches state
+  const L2_STATE = {
+    lightsOn: false,
+    pumpOn: false,
+    coreDoorUnlocked: false
+  };
+
+  // Level 2 floorplan: Sub-Level B (9 connected rooms, winding route, additional rooms)
+  const LEVEL2_ROOMS = [
+    { id: "archive", label: "ARCHIVE", x: 80, y: 74, w: 340, h: 175, floor: "#14161a" },
+    { id: "elevator", label: "ELEVATOR [LOCKED]", x: 420, y: 74, w: 440, h: 175, floor: "#111417" },
+    { id: "flooded", label: "FLOODED WING", x: 860, y: 74, w: 340, h: 175, floor: "#10171a" },
+    { id: "westhall", label: "WEST HALL", x: 80, y: 249, w: 340, h: 175, floor: "#171a1c" },
+    { id: "junction", label: "JUNCTION ROOM", x: 420, y: 249, w: 440, h: 175, floor: "#1a1718" },
+    { id: "easthall", label: "EAST HALL", x: 860, y: 249, w: 340, h: 175, floor: "#16191b" },
+    { id: "containment", label: "CONTAINMENT", x: 80, y: 424, w: 340, h: 222, floor: "#191415" },
+    { id: "entry", label: "ENTRY STAIRS", x: 420, y: 424, w: 440, h: 222, floor: "#131819" },
+    { id: "core", label: "BACKUP CORE", x: 860, y: 424, w: 340, h: 222, floor: "#131a16" }
+  ];
+
+  const LEVEL2_WALLS = [
+    // Outer perimeter
+    { x: 80, y: 74, w: 1120, h: WALL_T },
+    { x: 80, y: 632, w: 1120, h: WALL_T },
+    { x: 80, y: 74, w: WALL_T, h: 572 },
+    { x: 1186, y: 74, w: WALL_T, h: 572 },
+
+    // Horizontal divider 1 (y: 242)
+    { x: 80, y: 242, w: 110, h: WALL_T },
+    { x: 270, y: 242, w: 330, h: WALL_T },
+    { x: 680, y: 242, w: 310, h: WALL_T },
+    { x: 1070, y: 242, w: 130, h: WALL_T },
+
+    // Horizontal divider 2 (y: 417)
+    { x: 80, y: 417, w: 110, h: WALL_T },
+    { x: 270, y: 417, w: 330, h: WALL_T },
+    { x: 680, y: 417, w: 390, h: WALL_T },
+    { x: 1150, y: 417, w: 50, h: WALL_T },
+
+    // Vertical divider left (x: 413)
+    { x: 413, y: 74, w: WALL_T, h: 46 },
+    { x: 413, y: 200, w: WALL_T, h: 95 },
+    { x: 413, y: 375, w: WALL_T, h: 271 },
+
+    // Vertical divider right (x: 853) — doorway only in top row
+    { x: 853, y: 74, w: WALL_T, h: 46 },
+    { x: 853, y: 200, w: WALL_T, h: 446 }
+  ];
+
+  const LEVEL2_DOORS = [
+    { x: 595, y: 74, w: 90, h: 12, color: "#6d322b", locked: true, closed: true },
+    { x: 190, y: 246, w: 80, h: 6, color: "#5c4c38", open: 0.4, closed: false },
+    { x: 600, y: 246, w: 80, h: 6, color: "#4d595c", open: -0.35, closed: false },
+    { x: 990, y: 246, w: 80, h: 6, color: "#4d595c", open: 0.45, closed: false },
+    { x: 190, y: 421, w: 80, h: 6, color: "#5c4c38", open: -0.35, closed: false },
+    { x: 600, y: 421, w: 80, h: 6, color: "#506459", open: 0.6, closed: false },
+    // Backup Core blast door (starts sealed in Level 2 — unseal via Containment switch!)
+    { x: 1070, y: 421, w: 80, h: 6, color: "#6d322b", open: 0, closed: true }
+  ];
+
+  const LEVEL2_SPAWNS = [
+    { name: "ARCHIVE", x: 245, y: 155 },
+    { name: "JUNCTION ROOM", x: 640, y: 335 },
+    { name: "FLOODED WING", x: 1030, y: 155 },
+    { name: "CONTAINMENT", x: 245, y: 530 },
+    { name: "EAST HALL", x: 1030, y: 335 }
+  ];
+
+  function applyLevelLayout(level) {
+    ROOMS.splice(0, ROOMS.length, ...(level === 1 ? LEVEL1_ROOMS : LEVEL2_ROOMS));
+    WALLS.splice(0, WALLS.length, ...(level === 1 ? LEVEL1_WALLS : LEVEL2_WALLS));
+    DOORS.splice(0, DOORS.length, ...(level === 1 ? LEVEL1_DOORS : LEVEL2_DOORS));
+    SPAWNS.splice(0, SPAWNS.length, ...(level === 1 ? LEVEL1_SPAWNS : LEVEL2_SPAWNS));
+    INTERACTABLES.splice(
+      0,
+      INTERACTABLES.length,
+      ...(level === 1 ? LEVEL1_INTERACTABLES : LEVEL2_INTERACTABLES)
+    );
+    if (level === 2) {
+      L2_STATE.lightsOn = false;
+      L2_STATE.pumpOn = false;
+      L2_STATE.coreDoorUnlocked = false;
+      const coreDoor = DOORS[DOORS.length - 1];
+      if (coreDoor) {
+        coreDoor.closed = true;
+        coreDoor.open = 0;
+        coreDoor.color = "#6d322b";
+      }
+    }
+  }
 
   // --- Audio (Web Audio API procedural horror soundscape) ---
   class AudioEngine {
