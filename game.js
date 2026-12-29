@@ -41,12 +41,30 @@
   // Fixed radio desk position inside the Radio Room
   const DESK = { x: W / 2, y: H - 120 };
 
-  // Distress signal source hidden inside the basement (player tracks & interacts to win)
+  // Current level (1 = guided tutorial, 2 = deeper hunt)
+  let currentLevel = 1;
+
+  // Distress signal source hidden inside the basement (player tracks & interacts)
   const SIGNAL_SOURCE = {
     x: 1070,
     y: 155,
     room: "BOILER ROOM"
   };
+
+  // Level 1 floor clue trail guiding the player gradually through the basement
+  const LEVEL1_CLUE_TRAIL = [
+    { x: 640, y: 465 },
+    { x: 640, y: 385 },
+    { x: 540, y: 360 },
+    { x: 430, y: 360 },
+    { x: 640, y: 358 },
+    { x: 760, y: 358 },
+    { x: 890, y: 358 },
+    { x: 1010, y: 358 },
+    { x: 1035, y: 315 },
+    { x: 1045, y: 245 },
+    { x: 1060, y: 195 }
+  ];
 
   // Top-down basement floorplan bounds (fits fully on 1280x720 screen)
   const MAP = { x: 80, y: 74, w: 1120, h: 572 };
@@ -418,6 +436,11 @@
       return;
     }
     tutorialBar.classList.remove("hidden");
+    if (currentLevel === 2) {
+      tutorialStepEl.textContent = "LEVEL 2 · DEEPER SIGNAL";
+      tutorialTextEl.textContent = "The source moved to the GENERATOR ROOM — follow the pulse & avoid it";
+      return;
+    }
     if (tutorial.step === 0) {
       tutorialStepEl.textContent = "LEVEL 1 · 1/3 MOVE";
       tutorialTextEl.textContent = "Use [WASD] or [Arrow Keys] to walk out of the Radio Room";
@@ -426,7 +449,7 @@
       tutorialTextEl.textContent = "Walk near a door, note, or switch and press [E]";
     } else if (tutorial.step === 2) {
       tutorialStepEl.textContent = "LEVEL 1 · 3/3 TRACK SIGNAL";
-      tutorialTextEl.textContent = "Follow the pulse & STRENGTH meter to the Boiler Room, then press [E]";
+      tutorialTextEl.textContent = "Follow the clue trail & pulse to the Boiler Room, then press [E]";
     } else {
       tutorialBar.classList.add("hidden");
     }
@@ -498,9 +521,13 @@
 
     audio.playClick();
     if (target.kind === "signal-source") {
-      tutorial.step = 3;
-      updateTutorialHud();
-      endGame(true);
+      if (currentLevel === 1) {
+        startLevel(2);
+      } else {
+        tutorial.step = 3;
+        updateTutorialHud();
+        endGame(true);
+      }
       return;
     }
 
@@ -609,42 +636,59 @@
     alpha: 0.12 + Math.random() * 0.25
   }));
 
-  function resetGame() {
-    state = "playing";
+  function startLevel(level) {
+    currentLevel = level;
     PLAYER.x = W / 2;
     PLAYER.y = H - 170;
     PLAYER.vx = 0;
     PLAYER.vy = 0;
     moveKeys.clear();
+    battery = 100;
+    signalProgress = 0;
+    noiseLevel = 0;
+    signalPulseTimer = 0.4;
+    signalRings.length = 0;
+    entity.active = false;
+    entity.progress = 0;
+    entity.exposure = 0;
+    entity.nextSpawnTimer = level === 1 ? 4.2 : 2.6;
+
+    if (level === 1) {
+      SIGNAL_SOURCE.x = 1070;
+      SIGNAL_SOURCE.y = 155;
+      SIGNAL_SOURCE.room = "BOILER ROOM";
+      signalsLocked = 0;
+      tutorial.step = 0;
+      tutorial.movedDist = 0;
+      tutorial.interacted = false;
+      showStatus("LEVEL 1: FOLLOW THE CLUE TRAIL", 3.2);
+    } else {
+      SIGNAL_SOURCE.x = 245;
+      SIGNAL_SOURCE.y = 185;
+      SIGNAL_SOURCE.room = "GENERATOR ROOM";
+      signalsLocked = 1;
+      bulbFlicker = 0.35;
+      audio.playPing();
+      showStatus("LEVEL 2: SIGNAL MOVED — CHECK GENERATOR ROOM", 4.0);
+    }
+    updateTutorialHud();
+    updateHud();
+  }
+
+  function resetGame() {
+    state = "playing";
     flashlightOn = true;
     tuning = false;
     keyTune = false;
     btnTuneDown = false;
-    battery = 100;
-    signalsLocked = 0;
-    signalProgress = 0;
-    noiseLevel = 0;
     screenShake = 0;
     flashRed = 0;
     bulbFlicker = 1;
-    signalPulseTimer = 0.6;
-    signalRings.length = 0;
-
-    entity.active = false;
-    entity.progress = 0;
-    entity.exposure = 0;
-    entity.stunTimer = 0;
-    entity.nextSpawnTimer = 3.2;
 
     hud.classList.remove("hidden");
     controls.classList.remove("hidden");
     overlay.classList.add("hidden");
-    tutorial.step = 0;
-    tutorial.movedDist = 0;
-    tutorial.interacted = false;
-    updateTutorialHud();
-    hudStatus.textContent = "HOLD [E] OR [TUNE] TO LOCK SIGNAL";
-    updateHud();
+    startLevel(1);
   }
 
   function endGame(won) {
@@ -1387,6 +1431,18 @@
       ctx.beginPath();
       ctx.arc(gx, gy, 3.2, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Level 1 clue trail: faint sequential phosphor dots guiding player through the corridor to the Boiler Room
+    if (currentLevel === 1) {
+      for (let i = 0; i < LEVEL1_CLUE_TRAIL.length; i++) {
+        const pt = LEVEL1_CLUE_TRAIL[i];
+        const wave = 0.5 + 0.5 * Math.sin(time * 3.8 - i * 0.55);
+        ctx.fillStyle = `rgba(158, 224, 176, ${0.14 + wave * 0.48})`;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 2.4 + wave * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // Draw the Distress Signal Source beacon inside the basement (glowing transmitter)
