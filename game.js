@@ -105,7 +105,8 @@
     { x: 990, y: 246, w: 80, h: 6, color: "#4d595c", open: 0.45, closed: false },
     { x: 190, y: 421, w: 80, h: 6, color: "#5c4c38", open: -0.35, closed: false },
     { x: 600, y: 421, w: 80, h: 6, color: "#506459", open: 0.6, closed: false },
-    { x: 1070, y: 421, w: 80, h: 6, color: "#506459", open: -0.5, closed: false }
+    // Backup Core blast door (starts sealed in Level 2 — unseal via Containment switch!)
+    { x: 1070, y: 421, w: 80, h: 6, color: "#6d322b", open: 0, closed: true }
   ];
 
   const LEVEL2_SPAWNS = [
@@ -129,7 +130,13 @@
     if (level === 2) {
       L2_STATE.lightsOn = false;
       L2_STATE.pumpOn = false;
-      L2_STATE.coreDoorUnlocked = true;
+      L2_STATE.coreDoorUnlocked = false;
+      const coreDoor = DOORS[DOORS.length - 1];
+      if (coreDoor) {
+        coreDoor.closed = true;
+        coreDoor.open = 0;
+        coreDoor.color = "#6d322b";
+      }
     }
   }
 
@@ -525,7 +532,7 @@
       x: 245,
       y: 535,
       prompt: "[E] DOOR LOCK",
-      active: true
+      active: false
     },
     {
       id: "l2-pump-switch",
@@ -560,7 +567,9 @@
     tutorialBar.classList.remove("hidden");
     if (currentLevel === 2) {
       tutorialStepEl.textContent = "LEVEL 2 · SUB-LEVEL B";
-      tutorialTextEl.textContent = "Loop through the top wing to reach the BACKUP CORE";
+      tutorialTextEl.textContent = L2_STATE.coreDoorUnlocked
+        ? "BACKUP CORE UNSEALED — follow the pulse & conserve battery!"
+        : "Conserve battery, unseal BACKUP CORE (Containment switch), then track the signal";
       return;
     }
     if (tutorial.step === 0) {
@@ -693,6 +702,7 @@
       if (coreDoor) {
         coreDoor.closed = !L2_STATE.coreDoorUnlocked;
         coreDoor.open = L2_STATE.coreDoorUnlocked ? -0.5 : 0;
+        coreDoor.color = L2_STATE.coreDoorUnlocked ? "#506459" : "#6d322b";
       }
       audio.playPing();
       showStatus(
