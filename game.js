@@ -20,6 +20,7 @@
   const controls = document.getElementById("controls");
   const btnTune = document.getElementById("btn-tune");
   const btnLight = document.getElementById("btn-light");
+  const btnRestart = document.getElementById("btn-restart");
   const btnMute = document.getElementById("btn-mute");
 
   const overlay = document.getElementById("overlay");
@@ -877,6 +878,31 @@
     elapsedTime = 0;
     levelStartTime = 0;
     score = 0;
+
+    // Reset all switches and machinery across both levels
+    for (const obj of LEVEL1_INTERACTABLES) {
+      if ("active" in obj) obj.active = false;
+    }
+    for (const obj of LEVEL2_INTERACTABLES) {
+      if ("active" in obj) obj.active = false;
+    }
+    L2_STATE.lightsOn = false;
+    L2_STATE.pumpOn = false;
+    L2_STATE.coreDoorUnlocked = false;
+
+    // Reset interior door states
+    for (const d of LEVEL1_DOORS) {
+      if (!d.locked) {
+        d.closed = false;
+        if (d.savedOpen !== undefined) d.open = d.savedOpen;
+      }
+    }
+    for (const d of LEVEL2_DOORS) {
+      if (!d.locked && d !== LEVEL2_DOORS[LEVEL2_DOORS.length - 1]) {
+        d.closed = false;
+        if (d.savedOpen !== undefined) d.open = d.savedOpen;
+      }
+    }
 
     hud.classList.remove("hidden");
     controls.classList.remove("hidden");
@@ -1821,6 +1847,8 @@
     } else if (k === "f" || e.code === "Space") {
       e.preventDefault();
       if (!e.repeat) toggleFlashlight();
+    } else if (k === "r" && state === "playing") {
+      if (!e.repeat) resetGame();
     }
   });
 
@@ -1858,6 +1886,12 @@
     audio.init();
     toggleFlashlight();
   });
+  if (btnRestart) {
+    btnRestart.addEventListener("click", () => {
+      audio.init();
+      resetGame();
+    });
+  }
   btnMute.addEventListener("click", () => {
     audio.init();
     const next = !audio.muted;
